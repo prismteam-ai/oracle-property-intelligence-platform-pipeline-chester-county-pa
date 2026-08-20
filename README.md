@@ -6,6 +6,8 @@ This repository is the **data gathering and ingestion pipeline** that supplies t
 
 The Oracle ingestion pipeline has been started, but the full **Chester County, PA** dataset has not been completely uploaded, reconciled, or demonstrated. The infrastructure must be designed so Oracle does not carry ongoing infrastructure cost by default. For this candidate exercise, the candidate acts as both Oracle and builder: they are responsible for completing the pipeline and proving the low-cost infrastructure approach.
 
+The pipeline must be continuous and incremental (ongoing ingestion of new and changed records over time) and must publish eligible data artifacts to Elephant IPFS (the Elephant protocol’s decentralized storage layer, following Lexicon / elephant-cli / Filebase+IPNS conventions used by the Elephant oracle skills).
+
 **Primary geography:** Chester County, Pennsylvania.  
 **Fallback geography:** If required data is unavailable for Chester County, attempt neighboring Pennsylvania counties—**Montgomery**, **Delaware**, and **Bucks**—and document which county each dataset covers.
 
@@ -14,6 +16,8 @@ In addition to standard property intelligence, the pipeline must surface signals
 ## Description
 
 Complete the Oracle pipeline by loading all available Chester County, PA (or documented neighboring-county fallback) property, permit, ownership, business, contractor, location, and public-source data into an MCP-ready database. Use IPFS and DuckDB to minimize Oracle-hosted infrastructure costs while enabling UI and agent access to answer property intelligence questions that support the roofing CRM—especially aged-roof and open-permit lead discovery within a map radius.
+
+The pipeline must demonstrate that data is ingested on an ongoing basis (not a one-shot bulk load): support incremental / windowed refreshes, preserve run history with record deltas and timestamps, and re-publish updated artifacts to Elephant IPFS.
 
 ## Acceptance Criteria
 
@@ -36,6 +40,10 @@ Complete the Oracle pipeline by loading all available Chester County, PA (or doc
 - Capture roof age or best-available proxies (e.g., year built, last roofing permit/completion date) so properties with roofs older than a configurable threshold (default suggestion: **15 years**) can be queried.
 - Reconcile duplicate entities across all uploaded datasets.
 - Preserve source provenance for uploaded records.
+- Design and implement the pipeline as continuous / incremental:
+  - Support ongoing ingestion of new and changed records (scheduled or on-demand refreshes, change detection or bounded windows, idempotent steps).
+  - Maintain a visible history of pipeline runs (timestamps, source list, record counts, deltas, any source limitations).
+  - Demonstrate that data continues to be ingested and published over time (multiple runs or simulated ongoing updates).
 
 ### Infrastructure & access
 - Optimize pipeline performance where feasible.
