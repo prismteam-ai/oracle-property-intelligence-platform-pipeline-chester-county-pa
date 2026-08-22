@@ -30,13 +30,11 @@ export function App() {
   return (
     <div className="app">
       <header className="masthead">
-        <div className="masthead__title">
-          <span className="masthead__mark">◆</span>
-          <div>
-            <h1>Oracle — Chester County</h1>
-            <p>Property, permit and ownership intelligence for Chester County, Pennsylvania</p>
-          </div>
-        </div>
+        <h1 className="wordmark">
+          Oracle
+          <span className="wordmark__divider">/</span>
+          <span className="wordmark__place">Chester County</span>
+        </h1>
         <nav className="tabs">
           {TABS.map((tab) => (
             <button
@@ -57,7 +55,7 @@ export function App() {
         <span>
           Parcel and permit data © Chester County, Pennsylvania · queried in-browser with DuckDB
         </span>
-        <span className="footer__stamp">Build {__BUILD_TIME__}</span>
+        <span>Build {__BUILD_TIME__}</span>
       </footer>
     </div>
   );

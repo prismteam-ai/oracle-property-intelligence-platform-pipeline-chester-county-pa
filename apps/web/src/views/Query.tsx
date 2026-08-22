@@ -132,7 +132,9 @@ export function Query() {
               <thead>
                 <tr>
                   {columns.map((column) => (
-                    <th key={column}>{column}</th>
+                    <th key={column} className="mono">
+                      {column}
+                    </th>
                   ))}
                 </tr>
               </thead>

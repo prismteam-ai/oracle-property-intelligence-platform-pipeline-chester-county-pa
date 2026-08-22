@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Markdown } from '../components/Markdown';
 import { askAgent, type AgentResult, type QueryPlan } from '../data/agent';
 
 /**
@@ -98,7 +99,6 @@ export function Agent() {
           >
             {busy ? 'Working…' : 'Ask'}
           </button>
-          {busy && <span className="muted">{STAGE_COPY[stage]}</span>}
           {result !== null && (
             <span className="muted">
               {result.rows.length.toLocaleString('en-US')} rows returned
@@ -110,6 +110,30 @@ export function Agent() {
           <p className="status status--error" role="alert">
             {error}
           </p>
+        )}
+
+        {/*
+          The answer sits with the question, not below the query that produced it.
+
+          It is the thing that was asked for; the SQL is supporting evidence. Putting the evidence
+          in between meant scrolling past technical detail to reach the plain-English response, and
+          hunting for where it had appeared. Progress is reported here too, so the reader is
+          already looking at the place the answer will arrive.
+        */}
+        {(busy || result !== null) && (
+          <div className="exchange" aria-live="polite">
+            <p className="exchange__label">Answer</p>
+
+            {busy ? (
+              <p className="exchange__progress">{STAGE_COPY[stage]}</p>
+            ) : (
+              result !== null && (
+                <div className="answer">
+                  <Markdown text={result.answer} />
+                </div>
+              )
+            )}
+          </div>
         )}
       </section>
 
@@ -126,19 +150,6 @@ export function Agent() {
         </section>
       )}
 
-      {result !== null && (
-        <section className="card">
-          <h2>Answer</h2>
-          <div className="answer">
-            {result.answer
-              .split('\n')
-              .map((line, index) =>
-                line.trim() === '' ? <br key={index} /> : <p key={index}>{line}</p>,
-              )}
-          </div>
-        </section>
-      )}
-
       {result !== null && result.rows.length > 0 && (
         <section className="card">
           <h2>Rows the answer was written from</h2>
@@ -147,7 +158,9 @@ export function Agent() {
               <thead>
                 <tr>
                   {columns.map((column) => (
-                    <th key={column}>{column}</th>
+                    <th key={column} className="mono">
+                      {column}
+                    </th>
                   ))}
                 </tr>
               </thead>

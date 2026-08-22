@@ -1,6 +1,7 @@
 import type { PipelineRun } from '@oracle/schema';
 
 import { AsyncBoundary } from '../components/Async';
+import { Hero } from '../components/Hero';
 import { loadRunLedger } from '../data/ledger';
 import { getDatasetSummary } from '../data/queries';
 import { useAsync } from '../hooks/useAsync';
@@ -119,34 +120,36 @@ export function Overview() {
 
   return (
     <div className="stack">
+      {summary.data !== null && (
+        <Hero summary={summary.data} generatedRoofAges={summary.data.generatedRoofAges} />
+      )}
+
       <section className="card">
-        <h2>Dataset</h2>
-        <AsyncBoundary state={summary} label="dataset totals">
+        <h2>Coverage</h2>
+        <p className="card__lede">
+          What the dataset can answer beyond raw counts. Parcels carrying a permit are where a work
+          history exists; out-of-area owners are landlords and estates rather than residents, which
+          changes who a lead conversation is with.
+        </p>
+        <AsyncBoundary state={summary} label="coverage figures">
           {(data) => (
-            <>
-              <div className="stats">
-                <Stat value={number(data.properties)} label="Properties" />
-                <Stat
-                  value={number(data.geocoded)}
-                  label="Geocoded"
-                  note={`${((data.geocoded / data.properties) * 100).toFixed(1)}% mappable`}
-                />
-                <Stat value={number(data.permits)} label="Permits" />
-                <Stat value={number(data.openPermits)} label="Still open" />
-                <Stat value={number(data.withPermits)} label="Parcels with permits" />
-                <Stat
-                  value={number(data.outOfAreaOwners)}
-                  label="Out-of-area owners"
-                  note="mailing ZIP outside county"
-                />
-              </div>
-              <p className="card__lede">
-                Of {number(data.permits)} permits, <strong>{number(data.sourcedPermits)}</strong>{' '}
-                come from county records and <strong>{number(data.generatedPermits)}</strong> are
-                generated because no lawful public feed exists for roofing permits in Pennsylvania.
-                Generated records are marked everywhere they appear.
-              </p>
-            </>
+            <div className="stats">
+              <Stat
+                value={number(data.withPermits)}
+                label="Parcels with permits"
+                note={`${((data.withPermits / data.properties) * 100).toFixed(1)}% of the county`}
+              />
+              <Stat
+                value={number(data.outOfAreaOwners)}
+                label="Out-of-area owners"
+                note="mailing ZIP outside the county"
+              />
+              <Stat
+                value={number(data.generatedRoofAges)}
+                label="Generated roof ages"
+                note="residential parcels, marked in every view"
+              />
+            </div>
           )}
         </AsyncBoundary>
       </section>

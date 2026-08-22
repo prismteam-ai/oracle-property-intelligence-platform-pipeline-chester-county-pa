@@ -136,13 +136,13 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
         id: 'radius-fill',
         type: 'fill',
         source: RADIUS_SOURCE,
-        paint: { 'fill-color': '#4ba3ff', 'fill-opacity': 0.08 },
+        paint: { 'fill-color': '#1b5fa8', 'fill-opacity': 0.06 },
       });
       instance.addLayer({
         id: 'radius-line',
         type: 'line',
         source: RADIUS_SOURCE,
-        paint: { 'line-color': '#4ba3ff', 'line-width': 1.5, 'line-dasharray': [2, 2] },
+        paint: { 'line-color': '#1b5fa8', 'line-width': 1.25, 'line-dasharray': [3, 2] },
       });
 
       instance.addSource(RESULTS_SOURCE, {
@@ -156,10 +156,11 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 14, 5],
           // Generated records are visually distinct on the map as well as in the tables.
-          'circle-color': ['case', ['get', 'generated'], '#e0a13c', '#3fb950'],
+          // Same two colours the provenance badges use, so the map agrees with the tables.
+          'circle-color': ['case', ['get', 'generated'], '#a3620a', '#2c7a45'],
           'circle-opacity': 0.85,
-          'circle-stroke-width': 0.5,
-          'circle-stroke-color': '#0d1117',
+          'circle-stroke-width': 0.8,
+          'circle-stroke-color': '#ffffff',
         },
       });
 

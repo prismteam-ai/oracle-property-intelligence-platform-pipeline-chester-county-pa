@@ -94,7 +94,7 @@ export function Tools() {
             <button
               key={candidate.name}
               type="button"
-              className={`chip ${candidate.name === selected ? 'chip--active' : ''}`}
+              className={`chip chip--code ${candidate.name === selected ? 'chip--active' : ''}`}
               onClick={() => choose(candidate.name)}
             >
               {candidate.name}
