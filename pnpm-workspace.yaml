@@ -6,3 +6,4 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - eslint@10.9.0
+  - maplibre-gl@6.5.0
