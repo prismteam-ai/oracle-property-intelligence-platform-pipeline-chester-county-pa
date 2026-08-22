@@ -231,6 +231,64 @@ export class OracleStore {
   }
 
   /**
+   * Apply generated roof ages to the loaded properties.
+   *
+   * `built_year` is deliberately left untouched — the county publishes none, and writing a
+   * generated value into a column consumers read as assessor-sourced would be indistinguishable
+   * from fabrication. Only `roof_age_years` is set, always alongside
+   * `roof_age_basis = 'synthetic'`, so a consumer can filter generated values out with a single
+   * predicate.
+   */
+  async applySyntheticRoofAges(
+    rows: readonly { parcel_identifier: string; roof_age_years: number }[],
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+
+    const file = path.join(this.shardDir, '_roof-ages.ndjson').replaceAll('\\', '/');
+    await writeFile(file, `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
+
+    await this.connection.run(`
+      CREATE OR REPLACE TEMP TABLE roof_ages AS
+      SELECT * FROM read_json(
+        '${file}',
+        format = 'newline_delimited',
+        columns = {'parcel_identifier': 'VARCHAR', 'roof_age_years': 'BIGINT'}
+      );
+    `);
+
+    await this.connection.run(`
+      UPDATE properties AS p
+      SET roof_age_years = r.roof_age_years,
+          roof_age_basis = 'synthetic'
+      FROM roof_ages AS r
+      WHERE p.parcel_identifier = r.parcel_identifier;
+    `);
+
+    const reader = await this.connection.runAndReadAll(
+      `SELECT count(*) AS n FROM properties WHERE roof_age_basis = 'synthetic';`,
+    );
+    return Number(reader.getRowObjects()[0]?.['n'] ?? 0);
+  }
+
+  /** Flag properties whose permits name a contractor carrying a BBB rating. */
+  async deriveBbbContractorFlag(): Promise<void> {
+    await this.connection.run(`
+      UPDATE properties AS p
+      SET has_bbb_contractor = TRUE
+      FROM (
+        SELECT DISTINCT parcel_identifier
+        FROM permits
+        WHERE parcel_identifier IS NOT NULL AND contractor_bbb_rating IS NOT NULL
+      ) AS b
+      WHERE p.parcel_identifier = b.parcel_identifier;
+    `);
+
+    await this.connection.run(`
+      UPDATE properties SET has_bbb_contractor = FALSE WHERE has_bbb_contractor IS NULL;
+    `);
+  }
+
+  /**
    * Collapse multi-row parcels down to one row per UPI.
    *
    * Chester County publishes a feature per *polygon*, not per parcel, so a parcel divided by a

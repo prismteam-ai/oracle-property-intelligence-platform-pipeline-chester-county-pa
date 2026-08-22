@@ -15,8 +15,7 @@
     "@duckdb/node-api": "^1.5.5-r.4",
     "@oracle/schema": "workspace:*",
     "@oracle/shared": "workspace:*",
-    "p-limit": "^7.3.1",
-    "zod": "^4.4.3"
+    "@oracle/synthetic": "workspace:*"
   },
   "devDependencies": {
     "@oracle/tsconfig": "workspace:*",

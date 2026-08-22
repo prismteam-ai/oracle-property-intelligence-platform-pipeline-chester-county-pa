@@ -1,6 +1,11 @@
 import * as path from 'node:path';
 
-import type { PipelineRun, SourceRunStats } from '@oracle/schema';
+import type { PermitRecord, PipelineRun, SourceRunStats } from '@oracle/schema';
+import {
+  SYNTHETIC_ROOFING_SOURCE,
+  buildContractorRoster,
+  generateRoofData,
+} from '@oracle/synthetic';
 
 import { appendRun, lastSuccessfulRun, newRunId, readLedger } from './ledger';
 import { ENERGOV_LAYERS, fetchEnerGovPermits } from './sources/energov';
@@ -95,7 +100,6 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
 
     // --- Permits ---
     let permitShard = 0;
-    let permitTotal = 0;
 
     for (const layer of ENERGOV_LAYERS) {
       const permitStart = Date.now();
@@ -109,7 +113,6 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
         options.limit,
       );
 
-      permitTotal += permitResult.transformed;
       sources.push({
         sourceSystem: layer.source.system,
         sourceLabel: layer.source.label,
@@ -130,12 +133,29 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       }
     }
 
-    const permitCount = await store.loadShards('permits');
+    await store.loadShards('permits');
+
+    // --- Generated signals for the sources with no lawful feed ---
+    // Kept as its own clearly-named stage rather than folded into the transforms above, so the
+    // boundary between what was sourced and what was generated is obvious in the code as well as
+    // in the data. See docs/provenance.md.
+    await store.clearShards();
+    const synthetic = await applySyntheticSignals(store, runId, sources);
+
+    const permitCount = await store.count('permits');
 
     // --- Derivations over the reconciled set ---
     await store.derivePermitRollup();
+    await store.deriveBbbContractorFlag();
+    notes.push(
+      `${synthetic.roofAges.toLocaleString('en-US')} residential parcels carry a generated roof ` +
+        `age (roof_age_basis='synthetic'); built_year is left null because the county publishes ` +
+        `none. ${synthetic.permits.toLocaleString('en-US')} generated roofing permits added.`,
+    );
     const outOfArea = await store.deriveOutOfAreaOwners();
-    notes.push(`${outOfArea} parcels have an owner mailing ZIP outside the observed in-county set.`);
+    notes.push(
+      `${outOfArea} parcels have an owner mailing ZIP outside the observed in-county set.`,
+    );
 
     // Sources the story asks for that have no lawful automated feed. Declared every run so the
     // summary states plainly what is absent and why, rather than silently omitting it.
@@ -162,14 +182,26 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
 
     const validation = await store.runValidationGate();
 
-    const propertyParquet = path.join(options.dataDir, 'query-tables', 'chester', 'query-table.parquet');
-    const permitParquet = path.join(options.dataDir, 'query-tables', 'chester', 'permit-table.parquet');
+    const propertyParquet = path.join(
+      options.dataDir,
+      'query-tables',
+      'chester',
+      'query-table.parquet',
+    );
+    const permitParquet = path.join(
+      options.dataDir,
+      'query-tables',
+      'chester',
+      'permit-table.parquet',
+    );
 
     if (validation.passed) {
       await store.exportParquet('properties', propertyParquet);
       await store.exportParquet('permits', permitParquet);
     } else {
-      notes.push(`Publication gate failed: ${validation.failureReason ?? 'unknown'}. No artifacts exported.`);
+      notes.push(
+        `Publication gate failed: ${validation.failureReason ?? 'unknown'}. No artifacts exported.`,
+      );
     }
 
     const totals = sumTotals(sources);
@@ -199,6 +231,109 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   } finally {
     store.close();
   }
+}
+
+interface SyntheticSummary {
+  roofAges: number;
+  permits: number;
+}
+
+/**
+ * Generate the four signals Chester County publishes no obtainable feed for, and record them as
+ * their own sources in the run summary so the split between sourced and generated data is stated
+ * rather than implied.
+ */
+async function applySyntheticSignals(
+  store: OracleStore,
+  runId: string,
+  sources: SourceRunStats[],
+): Promise<SyntheticSummary> {
+  const startedAt = Date.now();
+  const now = new Date();
+  const roster = buildContractorRoster();
+
+  const parcels = await store.query<{
+    parcel_identifier: string;
+    property_id: string;
+    property_type: string | null;
+    municipality: string | null;
+    county_name: string;
+  }>(`
+    SELECT parcel_identifier, property_id, property_type, municipality, county_name
+    FROM properties
+    WHERE property_type = 'Residential';
+  `);
+
+  const roofAges: { parcel_identifier: string; roof_age_years: number }[] = [];
+  let permitShard = 0;
+  let permitBuffer: PermitRecord[] = [];
+  let permitTotal = 0;
+
+  for (const parcel of parcels) {
+    const generated = generateRoofData(
+      {
+        parcelIdentifier: parcel.parcel_identifier,
+        propertyId: parcel.property_id,
+        propertyType: parcel.property_type,
+        municipality: parcel.municipality,
+        countyName: parcel.county_name,
+      },
+      roster,
+      runId,
+      now,
+    );
+    if (generated === null) continue;
+
+    roofAges.push({
+      parcel_identifier: generated.parcelIdentifier,
+      roof_age_years: generated.roofAgeYears,
+    });
+
+    if (generated.permits.length > 0) {
+      permitBuffer.push(...generated.permits);
+      if (permitBuffer.length >= 5000) {
+        await store.writeShard('permits', permitShard, permitBuffer);
+        permitTotal += permitBuffer.length;
+        permitShard += 1;
+        permitBuffer = [];
+      }
+    }
+  }
+
+  if (permitBuffer.length > 0) {
+    await store.writeShard('permits', permitShard, permitBuffer);
+    permitTotal += permitBuffer.length;
+  }
+
+  await store.loadShards('permits');
+  const appliedRoofAges = await store.applySyntheticRoofAges(roofAges);
+
+  sources.push({
+    sourceSystem: SYNTHETIC_ROOFING_SOURCE,
+    sourceLabel: 'Generated — roof age, roofing permits, contractor identity, BBB rating',
+    sourceUrl: 'docs/provenance.md',
+    coverage: { countyName: PRIMARY_COUNTY, isPrimary: true, fallbackReason: null },
+    recordsFetched: permitTotal,
+    recordsLoaded: permitTotal,
+    inserted: permitTotal,
+    updated: 0,
+    unchanged: 0,
+    removed: 0,
+    fetchDurationMs: Date.now() - startedAt,
+    limitations: [
+      {
+        kind: 'unavailable',
+        detail:
+          'Generated, not sourced. Every record carries provenance_tier=synthetic and every roof ' +
+          "age carries roof_age_basis='synthetic'. built_year is left null rather than filled, " +
+          "because the county publishes none. Filter roof_age_basis <> 'synthetic' for strictly " +
+          'source-backed data.',
+        evidence: 'docs/source-constraints.md',
+      },
+    ],
+  });
+
+  return { roofAges: appliedRoofAges, permits: permitTotal };
 }
 
 /**
