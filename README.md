@@ -133,6 +133,7 @@ One full ingestion takes about 80 seconds.
 | Geocoded | 193,012 (99.9%) |
 | County-published year built | 7,102 parcels (2018–2022 new construction) |
 | Roof ages: sourced / generated | 7,102 / 168,599 |
+| Permits still open | 16,329 |
 | Owners with an out-of-area mailing address | 11,046 |
 
 The publication gate requires the exported row count to equal the number of distinct parcels with
@@ -209,7 +210,8 @@ commits the publish.
 No database, no VPC, no always-on compute. The pipeline writes a single Parquet file per table;
 the browser reads it directly over HTTP byte ranges with DuckDB-WASM, so the analytical engine is
 the visitor's own tab and answering a query costs nothing. Measured on the deployed site: 200 rows
-in 72 ms over a 15 MB Parquet.
+in ~70 ms over a 15 MB Parquet, and ~130 ms on the first query of a session while the Parquet
+footer and the first row group are fetched.
 
 Standing cost is about **$0.01/month** — S3 storage only. The Lambda and CloudFront free tiers are
 perpetual, and there is no NAT gateway, managed database or search cluster.
@@ -233,6 +235,7 @@ county. The permit table follows the same rule against its 20 columns.
 ## Layout
 
 ```
+.github/workflows    CI - format, types, tests and build on every push and pull request
 apps/web             Vite + React SPA — DuckDB-WASM query layer, MapLibre map, provenance badges
 apps/api             CDK infrastructure (us-east-2, CDK-only)
 apps/api/src/agent   Agent Lambda — plans a query, then explains the rows the browser ran
