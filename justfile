@@ -47,6 +47,12 @@ synth:
 bootstrap:
     pnpm --filter @oracle/api exec cdk bootstrap
 
+# Chained here rather than in the shell: `&&` is a parser error in Windows PowerShell 5.1, and a
+# recipe that stops on the first failure is what you want anyway.
+#
+# Ingest, stage and deploy in one step - the whole operational loop, about 3 minutes
+refresh: ingest stage-data deploy
+
 # Run the full ingestion pipeline for Chester County
 ingest *ARGS:
     pnpm --filter @oracle/pipeline run start {{ARGS}}
