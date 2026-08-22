@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Agent } from './views/Agent';
 import { Artifacts } from './views/Artifacts';
 import { Explore } from './views/Explore';
 import { Overview } from './views/Overview';
@@ -13,6 +14,7 @@ declare const __BUILD_TIME__: string;
 const TABS = [
   { id: 'overview', label: 'Overview', render: () => <Overview /> },
   { id: 'explore', label: 'Explore', render: () => <Explore /> },
+  { id: 'agent', label: 'Ask', render: () => <Agent /> },
   { id: 'query', label: 'Query', render: () => <Query /> },
   { id: 'tools', label: 'MCP tools', render: () => <Tools /> },
   { id: 'artifacts', label: 'IPFS', render: () => <Artifacts /> },

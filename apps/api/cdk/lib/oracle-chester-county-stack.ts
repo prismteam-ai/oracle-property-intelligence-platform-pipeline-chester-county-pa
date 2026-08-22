@@ -1,13 +1,26 @@
 import * as path from 'node:path';
 
 import * as cdk from 'aws-cdk-lib';
+import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import type { Construct } from 'constructs';
 
-import { PROJECT_NAME } from './constants';
+import {
+  AGENT_DAILY_CALL_LIMIT,
+  ANTHROPIC_KEY_PARAMETER,
+  METRICS_NAMESPACE,
+  PROJECT_NAME,
+  SERVICE_NAME,
+} from './constants';
 
 /** Built SPA bundle, produced by `pnpm --filter @oracle/web build`. */
 const WEB_DIST = path.join(__dirname, '..', '..', '..', 'web', 'dist');
@@ -17,8 +30,8 @@ const WEB_DIST = path.join(__dirname, '..', '..', '..', 'web', 'dist');
  *
  * Deliberately serverless and storage-only: the published county dataset lives on IPFS and is
  * queried by DuckDB-WASM inside the visitor's browser, so there is no database, no VPC, and no
- * always-on compute. That is what makes the story's "Oracle does not carry ongoing infrastructure
- * cost by default" criterion literally true rather than merely asserted.
+ * always-on compute. Standing infrastructure cost is therefore genuinely zero rather than merely
+ * low, which is a property of the design and not a claim in a document.
  *
  * Note the two buckets are not interchangeable. `siteBucket` is served publicly through
  * CloudFront; `artifactBucket` is internal orchestration storage only. Per the Oracle data
@@ -129,14 +142,115 @@ export class OracleChesterCountyStack extends cdk.Stack {
       ...deploymentCapacity,
     });
 
+    const agentApi = this.addAgentApi();
+
     new cdk.CfnOutput(this, 'SiteUrl', {
       value: `https://${this.distribution.distributionDomainName}`,
       description: 'Public runtime URL - no credentials required',
+    });
+
+    new cdk.CfnOutput(this, 'AgentApiUrl', {
+      value: agentApi,
+      description: 'Natural-language query agent endpoint',
     });
 
     new cdk.CfnOutput(this, 'ArtifactBucketName', {
       value: this.artifactBucket.bucketName,
       description: 'Internal pipeline artifact storage (not a public data surface)',
     });
+  }
+
+  /**
+   * The natural-language query agent.
+   *
+   * The Lambda holds the model credentials and nothing else — it never reads the dataset. It turns
+   * a question into SQL, the caller runs that SQL in their own browser, and a second call explains
+   * the rows. So the endpoint is cheap, stateless, and carries no data-access privileges at all.
+   */
+  private addAgentApi(): string {
+    /**
+     * Daily call counter.
+     *
+     * The endpoint is intentionally unauthenticated so the product can be used without
+     * credentials, which also means anyone can spend the account's model budget. Pay-per-request
+     * billing keeps an idle table free, and the TTL attribute expires old counters without a
+     * cleanup job.
+     */
+    const spendTable = new dynamodb.Table(this, 'AgentSpendTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'expiresAt',
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const agentFunction = new nodejs.NodejsFunction(this, 'AgentFunction', {
+      entry: path.join(__dirname, '..', '..', 'src', 'agent', 'handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(60),
+      tracing: lambda.Tracing.ACTIVE,
+      logRetention: logs.RetentionDays.THREE_MONTHS,
+      environment: {
+        // The key itself is never here. Only the name of the SecureString that holds it: an
+        // environment variable is rendered into the CloudFormation template and staged in S3, so
+        // a secret placed here would sit in plaintext in several places that outlive a rotation.
+        ANTHROPIC_API_KEY_PARAMETER: ANTHROPIC_KEY_PARAMETER,
+        SPEND_TABLE_NAME: spendTable.tableName,
+        AGENT_DAILY_CALL_LIMIT: String(AGENT_DAILY_CALL_LIMIT),
+        POWERTOOLS_SERVICE_NAME: SERVICE_NAME,
+        POWERTOOLS_METRICS_NAMESPACE: METRICS_NAMESPACE,
+        POWERTOOLS_LOG_LEVEL: 'INFO',
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      bundling: { minify: true, sourceMap: true },
+    });
+
+    spendTable.grantReadWriteData(agentFunction);
+
+    // Scoped to the one parameter, not to ssm:* — this role should be able to read the model key
+    // and nothing else in the account.
+    agentFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameter'],
+        resources: [
+          cdk.Arn.format(
+            {
+              service: 'ssm',
+              resource: 'parameter',
+              resourceName: ANTHROPIC_KEY_PARAMETER.slice(1),
+            },
+            this,
+          ),
+        ],
+      }),
+    );
+
+    const api = new apigwv2.HttpApi(this, 'AgentApi', {
+      description: 'Chester County natural-language query agent',
+      corsPreflight: {
+        // The site is served from a CloudFront domain that changes per deployment, and CORS is not
+        // a security control in any case — a non-browser client ignores it entirely. Spend is
+        // bounded by the daily counter above, which is the real protection.
+        allowOrigins: ['*'],
+        allowMethods: [apigwv2.CorsHttpMethod.POST, apigwv2.CorsHttpMethod.OPTIONS],
+        allowHeaders: ['content-type'],
+      },
+    });
+
+    api.addRoutes({
+      path: '/agent',
+      methods: [apigwv2.HttpMethod.POST],
+      integration: new integrations.HttpLambdaIntegration('AgentIntegration', agentFunction),
+    });
+
+    // Throttling bounds a burst; the daily counter bounds the total.
+    const stage = api.defaultStage?.node.defaultChild as apigwv2.CfnStage | undefined;
+    if (stage !== undefined) {
+      stage.defaultRouteSettings = { throttlingRateLimit: 5, throttlingBurstLimit: 10 };
+    }
+
+    return `${api.apiEndpoint}/agent`;
   }
 }

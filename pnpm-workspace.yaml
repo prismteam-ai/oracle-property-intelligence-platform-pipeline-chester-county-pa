@@ -24,3 +24,12 @@ minimumReleaseAgeExclude:
   - '@aws-sdk/token-providers@3.1116.0'
   - '@aws-sdk/types@3.974.5'
   - '@aws-sdk/xml-builder@3.972.40'
+  - '@ai-sdk/anthropic@4.0.41'
+  - '@ai-sdk/gateway@4.0.62'
+  - '@ai-sdk/provider-utils@5.0.29'
+  - '@aws-sdk/client-dynamodb@3.1116.0'
+  - '@aws-sdk/dynamodb-codec@3.973.44'
+  - '@aws-sdk/lib-dynamodb@3.1116.0'
+  - '@aws-sdk/middleware-endpoint-discovery@3.972.30'
+  - ai@7.0.77
+  - '@aws-sdk/client-ssm@3.1116.0'
