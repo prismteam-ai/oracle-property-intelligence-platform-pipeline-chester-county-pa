@@ -41,10 +41,13 @@ const UNAVAILABLE: Unavailable[] = [
     evidence: 'api.bbb.org returns HTTP 401 (partner-gated)',
   },
   {
-    label: 'Year built / roof age',
+    label: 'Year built — county-wide',
     reason:
-      'No year-built column is published anywhere in Chester County. Confirmed absent from the ' +
-      'assessment system’s own layer, not merely omitted from the public copy.',
+      'The assessment roll publishes no year-built column. Confirmed absent from the assessment ' +
+      'system’s own layer, not merely omitted from the public copy. The Planning Commission ' +
+      'publishes one for 7,102 new-construction parcels (2018–2022), which are the only rows ' +
+      'in the dataset carrying a year built; the remaining 186,127 carry none rather than a ' +
+      'generated one.',
     evidence: 'iasWorld CAMA-backed layer field list',
   },
 ];

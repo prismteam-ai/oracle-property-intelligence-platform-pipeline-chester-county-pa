@@ -11,12 +11,10 @@ import { executeRun } from './run';
 const { values } = parseArgs({
   options: {
     limit: { type: 'string' },
-    mode: { type: 'string', default: 'full' },
     'data-dir': { type: 'string', default: path.join(process.cwd(), 'data') },
   },
 });
 
-const mode = values.mode === 'incremental' ? 'incremental' : 'full';
 const limit = values.limit === undefined ? undefined : Number.parseInt(values.limit, 10);
 
 if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
@@ -26,13 +24,12 @@ if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
 
 const dataDir = path.resolve(values['data-dir'] ?? 'data');
 
-console.log(`Chester County ingestion — mode=${mode}${limit ? ` limit=${limit}` : ''}`);
+console.log(`Chester County ingestion${limit ? ` — limit=${limit}` : ''}`);
 console.log(`Data directory: ${dataDir}\n`);
 
 const started = Date.now();
 const { run, propertyParquet, permitParquet } = await executeRun({
   dataDir,
-  mode,
   ...(limit === undefined ? {} : { limit }),
 });
 

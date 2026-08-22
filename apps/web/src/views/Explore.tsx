@@ -172,8 +172,8 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
       instance.remove();
       map.current = null;
     };
-    // Mount once; subsequent prop changes are pushed through the effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Mount once; subsequent prop changes are pushed through the effects below. The empty
+    // dependency list is deliberate — re-running this would tear down and rebuild the map.
   }, []);
 
   useEffect(() => {
@@ -285,50 +285,64 @@ export function Explore() {
           empty={(data) => data.length === 0}
           emptyMessage="No properties match. Try a wider radius or a lower roof age."
         >
-          {(data) => (
-            <>
-              <p className="muted">{data.length} shown, longest-standing roofs first.</p>
-              <div className="table-scroll">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Parcel</th>
-                      <th>Address</th>
-                      <th>Owner</th>
-                      <th>Roof age</th>
-                      <th className="num">Assessed</th>
-                      <th className="num">Last sale</th>
-                      <th className="num">Distance</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((row) => (
-                      <tr key={row.parcel_identifier}>
-                        <td className="mono">{row.parcel_identifier}</td>
-                        <td>{row.address_street ?? <span className="muted">—</span>}</td>
-                        <td>
-                          {row.owner_name ?? <span className="muted">—</span>}
-                          {row.owner_is_out_of_area === true && (
-                            <span className="tag tag--fallback">out of area</span>
-                          )}
-                        </td>
-                        <td>
-                          <RoofAge years={row.roof_age_years} basis={row.roof_age_basis} />
-                        </td>
-                        <td className="num">
-                          {row.assessed_value === null
-                            ? '—'
-                            : `$${row.assessed_value.toLocaleString('en-US')}`}
-                        </td>
-                        <td className="num">{row.last_sale_date ?? '—'}</td>
-                        <td className="num">{row.distance_miles} mi</td>
+          {(data) => {
+            // The provenance split is stated rather than left to be inferred from the badges. This
+            // view sorts oldest-roof-first, and every county-published year built belongs to a
+            // 2018-2022 build, so a sourced roof age almost never ranks into the visible rows. A
+            // reader seeing nothing but "generated" would otherwise reasonably conclude the
+            // dataset contains nothing else.
+            const sourced = data.filter((row) => row.roof_age_basis !== 'synthetic').length;
+
+            return (
+              <>
+                <p className="muted">
+                  {data.length} shown, longest-standing roofs first.{' '}
+                  {sourced === 0
+                    ? 'Every roof age here is generated. The county publishes a year built only for 2018-2022 construction, and those roofs are too new to rank near the top — see the Query tab to list them.'
+                    : `${sourced} of them rest on a county-published year built.`}
+                </p>
+                <div className="table-scroll">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Parcel</th>
+                        <th>Address</th>
+                        <th>Owner</th>
+                        <th>Roof age</th>
+                        <th className="num">Assessed</th>
+                        <th className="num">Last sale</th>
+                        <th className="num">Distance</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                    </thead>
+                    <tbody>
+                      {data.map((row) => (
+                        <tr key={row.parcel_identifier}>
+                          <td className="mono">{row.parcel_identifier}</td>
+                          <td>{row.address_street ?? <span className="muted">—</span>}</td>
+                          <td>
+                            {row.owner_name ?? <span className="muted">—</span>}
+                            {row.owner_is_out_of_area === true && (
+                              <span className="tag tag--fallback">out of area</span>
+                            )}
+                          </td>
+                          <td>
+                            <RoofAge years={row.roof_age_years} basis={row.roof_age_basis} />
+                          </td>
+                          <td className="num">
+                            {row.assessed_value === null
+                              ? '—'
+                              : `$${row.assessed_value.toLocaleString('en-US')}`}
+                          </td>
+                          <td className="num">{row.last_sale_date ?? '—'}</td>
+                          <td className="num">{row.distance_miles} mi</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          }}
         </AsyncBoundary>
       </section>
 

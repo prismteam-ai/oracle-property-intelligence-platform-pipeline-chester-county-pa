@@ -79,18 +79,6 @@ async function fetchJson<T>(url: string): Promise<T> {
   );
 }
 
-/** Total feature count for a layer, without transferring any features. */
-export async function countFeatures(layerUrl: string, where = '1=1'): Promise<number> {
-  const url = `${layerUrl}/query?where=${encodeURIComponent(where)}&returnCountOnly=true&f=json`;
-  const body = await fetchJson<{ count?: number; error?: { message: string } }>(url);
-
-  if (body.error) throw new ArcGisError(body.error.message, url, 1);
-  if (typeof body.count !== 'number') {
-    throw new ArcGisError('Response contained no count', url, 1);
-  }
-  return body.count;
-}
-
 /**
  * Page through every feature in a layer.
  *

@@ -40,6 +40,14 @@ WHERE last_sale_date < '2016-01-01'
 ORDER BY last_sale_date`,
   },
   {
+    label: 'Roof ages backed by a county-published year built',
+    sql: `SELECT parcel_identifier, address_street, owner_name, built_year, roof_age_years,
+       roof_age_basis
+FROM properties
+WHERE roof_age_basis = 'construction_year_proxy'
+ORDER BY built_year, parcel_identifier`,
+  },
+  {
     label: 'Only source-backed records — nothing generated',
     sql: `SELECT source_system, provenance_tier, count(*) AS records
 FROM permits

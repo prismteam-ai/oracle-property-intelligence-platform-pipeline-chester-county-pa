@@ -30,15 +30,20 @@ properties — one row per parcel (193,229 rows)
   property_usage_type TEXT  county land-use code
   lot_size_acre, lot_area_sqft DOUBLE
   municipality       TEXT   county municipality code
-  built_year         INT    ALWAYS NULL - the county publishes no year built
-  roof_age_years     INT    years since the roof was last replaced
-  roof_age_basis     TEXT   how roof_age_years was determined; 'synthetic' means generated
+  built_year         INT    county-published year built. Non-null for 7,102 rows only (2018-2022
+                            new construction); NULL everywhere else, never generated.
+  roof_age_years     INT    roof age in years. Trustworthiness depends ENTIRELY on roof_age_basis.
+  roof_age_basis     TEXT   how roof_age_years was determined:
+                            'construction_year_proxy' - SOURCE-BACKED (7,102 rows). Computed from
+                              the county's own built_year. Never call these generated or synthetic.
+                            'synthetic'               - GENERATED, no source (168,599 rows)
+                            'unknown'                 - no roof age at all (17,528 rows)
   permit_count       INT
   has_permits        BOOL
   provenance_tier    TEXT   'authoritative' for parcel data
   source_system, source_url, source_fetched_at TEXT
 
-permits — one row per permit / property improvement (74,834 rows)
+permits — one row per permit / property improvement (73,856 rows)
   parcel_identifier  TEXT   joins to properties; NULL where a permit never matched a parcel
   permit_number      TEXT
   improvement_type   TEXT   nature of the work
@@ -70,6 +75,9 @@ Rules you must follow.
 - Roofing permits and contractor and BBB details are GENERATED, not sourced: Pennsylvania issues
   building permits municipally, the county issues none, the state contractor registry blocks
   automated access, and BBB has no public API. Whenever an answer rests on those, say so.
+- Roof age is the one field that is sometimes sourced and sometimes not, so never describe it
+  without checking roof_age_basis. A row with basis 'construction_year_proxy' rests on a real
+  county year built and is source-backed; only basis 'synthetic' is generated.
 - Emit exactly one SELECT or WITH statement. No semicolons, no DDL, no DML.
 - Always select parcel_identifier and address_street when returning properties, so a person can
   act on the result.
@@ -82,6 +90,11 @@ ${SCHEMA_BRIEFING}
 
 Return the query, a one-sentence explanation of your approach, and any caveat a reader needs in
 order to trust the result - especially when the answer depends on generated fields.
+
+Scope the caveat to the rows the query actually returns. If the query is restricted to rows with a
+sourced roof age, say the result is source-backed rather than warning about generated rows it
+excludes. If the result mixes the two, say which part rests on which. Return an empty caveat when
+nothing in the result is generated.
 `.trim();
 
 export const ANSWER_SYSTEM = `
@@ -94,6 +107,8 @@ suggest what to widen.
 If any part of the answer rests on generated data - roof age where roof_age_basis is 'synthetic',
 or any permit, contractor or BBB value where provenance_tier is 'synthetic' - state that clearly.
 Those signals have no lawful public source in Chester County and are generated, not sourced.
+Roof age where roof_age_basis is 'construction_year_proxy' is the exception: it comes from a
+county-published year built, so treat it as sourced and say so when it carries the answer.
 
 Keep it under 200 words.
 `.trim();

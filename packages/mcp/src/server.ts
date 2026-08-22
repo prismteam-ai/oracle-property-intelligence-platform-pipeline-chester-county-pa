@@ -15,18 +15,16 @@ import { ALL_TOOLS } from './tools';
  *   "mcpServers": {
  *     "oracle-chester": {
  *       "command": "npx",
- *       "args": ["tsx", "packages/mcp/src/server.ts"],
- *       "env": {
- *         "ORACLE_PROPERTY_TABLE": "https://ipfs.filebase.io/ipns/<property-ipns>",
- *         "ORACLE_PERMIT_TABLE": "https://ipfs.filebase.io/ipns/<permit-ipns>"
- *       }
+ *       "args": ["tsx", "packages/mcp/src/server.ts"]
  *     }
  *   }
  * }
  * ```
  *
- * With no environment set it reads a local pipeline run, so it works immediately after
- * `just ingest` without any published artifact.
+ * No environment is required: the server reads the published dataset over HTTP, so it works on a
+ * fresh clone with no ingestion and no credentials. Set `ORACLE_DATASET_BASE` to a local
+ * `data/query-tables/chester` directory to query a pipeline run instead, or to an IPFS gateway
+ * path to read the content-addressed copy.
  */
 
 const urls = datasetUrlsFromEnv();

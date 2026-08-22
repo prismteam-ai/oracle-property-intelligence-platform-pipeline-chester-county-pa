@@ -15,9 +15,20 @@ export interface DatasetUrls {
   permitTable: string;
 }
 
-/** Resolve dataset locations from the environment, defaulting to a local pipeline run. */
+/**
+ * Where the published tables live.
+ *
+ * The default is the deployed dataset, not a local path. That makes the server work on a fresh
+ * clone with no ingestion, no credentials and no setup — and it is the honest default, because
+ * reading published Parquet over HTTP is exactly what this architecture claims to do. Point
+ * `ORACLE_DATASET_BASE` at a local `data/query-tables/chester` directory, or at an IPFS gateway,
+ * to read from somewhere else.
+ */
+const PUBLISHED_DATASET_BASE = 'https://d3dix6yacibswc.cloudfront.net/dataset';
+
+/** Resolve dataset locations from the environment, defaulting to the published dataset. */
 export function datasetUrlsFromEnv(): DatasetUrls {
-  const base = process.env['ORACLE_DATASET_BASE'] ?? './data/query-tables/chester';
+  const base = process.env['ORACLE_DATASET_BASE'] ?? PUBLISHED_DATASET_BASE;
 
   return {
     propertyTable: process.env['ORACLE_PROPERTY_TABLE'] ?? `${base}/query-table.parquet`,

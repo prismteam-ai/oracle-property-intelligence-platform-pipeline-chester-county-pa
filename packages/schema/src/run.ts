@@ -94,8 +94,6 @@ export const pipelineRunSchema = z.object({
   startedAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),
   status: runStatusSchema,
-  /** Full refresh, or an incremental window against the previous run. */
-  mode: z.enum(['full', 'incremental']),
   /** The run this one was diffed against. Null on the first run. */
   previousRunId: z.string().nullable(),
   primaryCounty: z.string().min(1),

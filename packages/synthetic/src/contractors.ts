@@ -98,8 +98,6 @@ export interface SyntheticContractor {
   bbbScore: number;
 }
 
-export const SYNTHETIC_CONTRACTOR_SOURCE = 'synthetic_contractor_roster';
-
 const ROSTER_SIZE = 140;
 
 /**

@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "//": "@oracle/web#build declares public/** as an input because the staged dataset lives there and is gitignored. Turbo hashes git-tracked files by default, so without this a freshly ingested dataset does not change the build hash: turbo replays a cached dist/ and the deploy silently ships the previous data.",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -9,15 +10,17 @@
       "cache": false,
       "persistent": true
     },
-    "lint": {
-      "dependsOn": ["^build"]
-    },
     "typecheck": {
       "dependsOn": ["^build"]
     },
     "test": {
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
+    },
+    "@oracle/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "public/**"],
+      "outputs": ["dist/**"]
     }
   }
 }

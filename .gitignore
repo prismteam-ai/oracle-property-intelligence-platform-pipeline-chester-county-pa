@@ -13,8 +13,13 @@ cdk.out/
 
 # Ingested data artifacts are published to IPFS, not committed. Regenerate with
 # `just ingest` followed by `just stage-data`.
-data/
-apps/web/public/dataset/
+#
+# Anchored with a leading slash. A bare `data/` matches a directory of that name at ANY depth, so
+# it also swallowed apps/web/src/data/ — the web app's entire query layer, which nine of its ten
+# source files import. The site kept building locally because the files were on disk; a fresh
+# clone had no data layer at all.
+/packages/pipeline/data/
+/apps/web/public/dataset/
 *.parquet
 *.duckdb
 *.csv

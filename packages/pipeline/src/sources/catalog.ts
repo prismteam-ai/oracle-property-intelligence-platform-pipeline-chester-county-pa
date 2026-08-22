@@ -39,15 +39,18 @@ export const PARCELS: SourceDefinition = {
     {
       kind: 'partial',
       detail:
-        'No year-built column is published. Confirmed absent from the iasWorld CAMA-backed layer ' +
-        'itself, not merely omitted from this copy, so roof age has no assessor basis countywide.',
+        'The assessment roll publishes no year-built column. Confirmed absent from the iasWorld ' +
+        'CAMA-backed layer itself, not merely omitted from this copy, so roof age has no assessor ' +
+        'basis. The Planning Commission construction layer covers a small slice of the county ' +
+        'and is the only authoritative year built available.',
       evidence: `${CHESCO_SERVER}/GIS_Services/iasWorld_OpLayers_D_GIS_CL2/MapServer/0 field list`,
     },
     {
       kind: 'partial',
       detail:
-        'MODIFY_DATE is sparsely populated and unusable as an incremental watermark; full refresh ' +
-        'with a content hash diff on UPI is used instead.',
+        'MODIFY_DATE is sparsely populated and unusable as an incremental watermark, so a ' +
+        'windowed refresh is not possible against this layer. Every run is a full refresh; change ' +
+        'is reported as a per-source record delta against the previous run, not per row.',
       evidence: 'MODIFY_DATE null on sampled records despite recent edits',
     },
     {
@@ -58,16 +61,6 @@ export const PARCELS: SourceDefinition = {
       evidence: 'AGOL item licenseInfo, Chester County GIS Access Policy',
     },
   ],
-};
-
-export const ADDRESS_POINTS: SourceDefinition = {
-  system: 'chesco_arcgis_address_points',
-  label: 'Chester County GIS — Site Address Points',
-  county: 'Chester',
-  isPrimaryCounty: true,
-  baseUrl: `${CHESCO_AGOL}/Site_Address_Points/FeatureServer/0`,
-  available: true,
-  limitations: [],
 };
 
 export const WELL_PERMITS: SourceDefinition = {
@@ -101,7 +94,7 @@ export const SEWAGE_PERMITS: SourceDefinition = {
 
 export const RESIDENTIAL_CONSTRUCTION: SourceDefinition = {
   system: 'chesco_residential_construction',
-  label: 'Chester County Planning Commission — Residential Construction',
+  label: 'Chester County Planning Commission — Residential Construction (year built)',
   county: 'Chester',
   isPrimaryCounty: true,
   baseUrl: `${CHESCO_AGOL}/Residential_Construction/FeatureServer/0`,
@@ -110,9 +103,10 @@ export const RESIDENTIAL_CONSTRUCTION: SourceDefinition = {
     {
       kind: 'partial',
       detail:
-        'Covers new-home construction only (~7,190 parcels of 194,715). Supplies the sole ' +
-        'authoritative construction-year basis available for roof age.',
-      evidence: 'Layer record count; last edited 2024-03',
+        'Covers new-home construction only — 7,190 parcels of 194,715, built 2018-2022. Supplies ' +
+        'the sole authoritative year built in the dataset; every other parcel has none, and its ' +
+        'roof age is generated rather than inferred from a year the county does not publish.',
+      evidence: 'Layer record count; field alias "Year Built"; last edited 2024-03',
     },
   ],
 };
@@ -176,12 +170,3 @@ export const UNAVAILABLE_SOURCES: SourceDefinition[] = [
     ],
   },
 ];
-
-export const AVAILABLE_SOURCES: SourceDefinition[] = [
-  PARCELS,
-  WELL_PERMITS,
-  SEWAGE_PERMITS,
-  RESIDENTIAL_CONSTRUCTION,
-];
-
-export const ALL_SOURCES: SourceDefinition[] = [...AVAILABLE_SOURCES, ...UNAVAILABLE_SOURCES];

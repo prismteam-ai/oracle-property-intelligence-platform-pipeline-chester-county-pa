@@ -10,7 +10,8 @@ import {
 import { writeCoverage } from './coverage';
 import { appendRun, lastSuccessfulRun, newRunId, readLedger } from './ledger';
 import { ENERGOV_LAYERS, fetchEnerGovPermits } from './sources/energov';
-import { PARCELS, UNAVAILABLE_SOURCES } from './sources/catalog';
+import { PARCELS, RESIDENTIAL_CONSTRUCTION, UNAVAILABLE_SOURCES } from './sources/catalog';
+import { fetchConstructionYears } from './sources/construction';
 import { fetchParcels } from './sources/parcels';
 import { OracleStore } from './store';
 
@@ -18,7 +19,6 @@ export interface RunOptions {
   dataDir: string;
   /** Cap records per source. Used for fast smoke runs; omit for a full county pull. */
   limit?: number;
-  mode: 'full' | 'incremental';
 }
 
 export interface RunResult {
@@ -99,6 +99,36 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       );
     }
 
+    // --- Authoritative construction years ---
+    // Runs after reconciliation so it updates the surviving row for each parcel, and before the
+    // synthetic stage so a real basis is in place by the time generation decides what to skip.
+    const constructionStart = Date.now();
+    const construction = await fetchConstructionYears(options.limit);
+    const constructionMatched = await store.applyConstructionYears(construction.rows);
+
+    sources.push({
+      sourceSystem: RESIDENTIAL_CONSTRUCTION.system,
+      sourceLabel: RESIDENTIAL_CONSTRUCTION.label,
+      sourceUrl: RESIDENTIAL_CONSTRUCTION.baseUrl,
+      coverage: {
+        countyName: RESIDENTIAL_CONSTRUCTION.county,
+        isPrimary: true,
+        fallbackReason: null,
+      },
+      recordsFetched: construction.fetched,
+      recordsLoaded: constructionMatched,
+      ...deltaAgainst(previous, RESIDENTIAL_CONSTRUCTION.system, constructionMatched),
+      fetchDurationMs: Date.now() - constructionStart,
+      limitations: RESIDENTIAL_CONSTRUCTION.limitations,
+    });
+
+    notes.push(
+      `${constructionMatched.toLocaleString('en-US')} parcels carry a county-published built_year ` +
+        `from ${construction.fetched.toLocaleString('en-US')} construction records ` +
+        `(roof_age_basis='construction_year_proxy'). This is the only authoritative year built in ` +
+        `the dataset; the assessment roll publishes none.`,
+    );
+
     // --- Permits ---
     let permitShard = 0;
 
@@ -150,8 +180,9 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     await store.deriveBbbContractorFlag();
     notes.push(
       `${synthetic.roofAges.toLocaleString('en-US')} residential parcels carry a generated roof ` +
-        `age (roof_age_basis='synthetic'); built_year is left null because the county publishes ` +
-        `none. ${synthetic.permits.toLocaleString('en-US')} generated roofing permits added.`,
+        `age (roof_age_basis='synthetic'), covering the parcels the construction layer does not ` +
+        `reach; their built_year is left null rather than generated. ` +
+        `${synthetic.permits.toLocaleString('en-US')} generated roofing permits added.`,
     );
     const outOfArea = await store.deriveOutOfAreaOwners();
     notes.push(
@@ -211,7 +242,6 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       startedAt: startedAt.toISOString(),
       completedAt: new Date().toISOString(),
       status: validation.passed ? 'succeeded' : 'partial',
-      mode: options.mode,
       previousRunId: previous?.runId ?? null,
       primaryCounty: PRIMARY_COUNTY,
       sources,
@@ -244,9 +274,12 @@ interface SyntheticSummary {
 }
 
 /**
- * Generate the four signals Chester County publishes no obtainable feed for, and record them as
- * their own sources in the run summary so the split between sourced and generated data is stated
- * rather than implied.
+ * Generate the signals Chester County publishes no obtainable feed for, and record them as their
+ * own source in the run summary so the split between sourced and generated data is stated rather
+ * than implied.
+ *
+ * Applies only where nothing authoritative exists. Parcels covered by the construction layer keep
+ * their county-published year and are skipped here.
  */
 async function applySyntheticSignals(
   store: OracleStore,
@@ -258,6 +291,9 @@ async function applySyntheticSignals(
   const now = new Date();
   const roster = buildContractorRoster();
 
+  // Parcels that already carry an authoritative basis are excluded entirely — from roof ages and
+  // from generated permits alike. Generated data never overwrites sourced data, and a home built
+  // in the last eight years would not plausibly carry a decade-stale roofing permit either.
   const parcels = await store.query<{
     parcel_identifier: string;
     property_id: string;
@@ -267,7 +303,7 @@ async function applySyntheticSignals(
   }>(`
     SELECT parcel_identifier, property_id, property_type, municipality, county_name
     FROM properties
-    WHERE property_type = 'Residential';
+    WHERE property_type = 'Residential' AND roof_age_basis = 'unknown';
   `);
 
   const roofAges: { parcel_identifier: string; roof_age_years: number }[] = [];
@@ -331,9 +367,9 @@ async function applySyntheticSignals(
         kind: 'unavailable',
         detail:
           'Generated, not sourced. Every record carries provenance_tier=synthetic and every roof ' +
-          "age carries roof_age_basis='synthetic'. built_year is left null rather than filled, " +
-          "because the county publishes none. Filter roof_age_basis <> 'synthetic' for strictly " +
-          'source-backed data.',
+          "age carries roof_age_basis='synthetic'. built_year is left null rather than filled: " +
+          'the only parcels with a year built are the ones the county publishes one for. Filter ' +
+          "roof_age_basis <> 'synthetic' for strictly source-backed data.",
         evidence: 'docs/source-constraints.md',
       },
     ],
@@ -346,9 +382,9 @@ async function applySyntheticSignals(
  * Compare this run's count for a source against the previous run's.
  *
  * A count delta is a coarse signal — it cannot distinguish an edited record from an unchanged one
- * — so `updated` stays zero here rather than being invented. Row-level change detection lands
- * with the content-hash diff; reporting a fabricated update count now would be worse than
- * reporting none.
+ * — so `updated` stays zero here rather than being invented. Row-level change detection would need
+ * a content hash per record diffed against the previous run's; that is not implemented, and
+ * reporting a fabricated update count in its absence would be worse than reporting none.
  */
 function deltaAgainst(
   previous: PipelineRun | null,

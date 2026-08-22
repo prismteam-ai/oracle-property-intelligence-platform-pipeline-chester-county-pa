@@ -280,7 +280,12 @@ export const getOracleDatasetInfo = defineTool({
           reason: 'State registry rejects non-browser clients; no API or bulk export.',
         },
         { signal: 'BBB ratings', reason: 'No public API; terms prohibit automated collection.' },
-        { signal: 'Year built', reason: 'Not published anywhere in the county.' },
+        {
+          signal: 'Year built',
+          reason:
+            'Absent from the assessment roll. Published only by the Planning Commission for ' +
+            '7,102 new-construction parcels (2018-2022); null elsewhere, never generated.',
+        },
       ],
       note:
         'Records with provenance_tier = "synthetic" are generated because no lawful public feed ' +

@@ -41,7 +41,8 @@ export function useAsync<T>(factory: () => Promise<T>, deps: readonly unknown[])
       // result can land after a newer one and silently show stale rows.
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `deps` is the caller's array, passed through verbatim: this hook cannot know what its
+    // factory closes over, so the caller owns that decision.
   }, deps);
 
   return state;

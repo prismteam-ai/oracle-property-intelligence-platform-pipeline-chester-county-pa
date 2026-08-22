@@ -1,5 +1,8 @@
-set windows-shell := ["bash", "-euo", "pipefail", "-c"]
-set shell := ["bash", "-euo", "pipefail", "-c"]
+# cmd.exe rather than bare `bash`: on Windows `just` resolves `bash` against PATH, and where WSL is
+# installed that is the WSL launcher in System32 — a Linux environment with no Node in it. Every
+# recipe below is a single command with no shell syntax, so the choice of shell does not matter as
+# long as it is not silently the wrong operating system.
+set windows-shell := ["cmd.exe", "/c"]
 
 # Show available recipes
 default:
@@ -11,23 +14,26 @@ setup:
 
 # Format all sources
 format:
-    pnpm prettier --write .
+    pnpm format
 
-# Lint all sources
-lint:
-    pnpm eslint .
+# Everything CI checks, in the order CI checks it
+check: format-check type-check test build
+
+# Fail if anything is unformatted, rather than rewriting it
+format-check:
+    pnpm format:check
 
 # Type-check every workspace package
 type-check:
-    pnpm turbo typecheck
+    pnpm typecheck
 
 # Run the unit and integration suites
 test:
-    pnpm turbo test
+    pnpm test
 
 # Build every workspace package
 build:
-    pnpm turbo build
+    pnpm build
 
 # Deploy the CDK stack to AWS (us-east-2)
 deploy: build
@@ -47,8 +53,16 @@ ingest *ARGS:
 
 # Copy the latest pipeline artifacts into the web app so they ship with the site bundle
 stage-data:
-    mkdir -p apps/web/public/dataset
-    cp packages/pipeline/data/query-tables/chester/query-table.parquet apps/web/public/dataset/
-    cp packages/pipeline/data/query-tables/chester/permit-table.parquet apps/web/public/dataset/
-    cp packages/pipeline/data/run-ledger.json apps/web/public/dataset/
-    @ls -lh apps/web/public/dataset/
+    pnpm --filter @oracle/pipeline run stage
+
+# Run the MCP server over stdio against the published dataset (no ingestion needed)
+mcp:
+    pnpm --filter @oracle/mcp run start
+
+# Show what a publish to IPFS would upload, without uploading anything
+publish:
+    pnpm --filter @oracle/pipeline run publish:dataset
+
+# Publish dataset artifacts to IPFS for real. Requires .secrets.env; cannot be undone.
+publish-live:
+    pnpm --filter @oracle/pipeline run publish:dataset -- --confirm

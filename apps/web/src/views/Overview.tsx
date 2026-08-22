@@ -35,7 +35,6 @@ function RunDetail({ run }: { run: PipelineRun }) {
         <span className="muted">
           {started.toLocaleString('en-GB', { timeZone: 'UTC' })} UTC
           {durationMs !== null && ` · ${(durationMs / 1000).toFixed(1)}s`}
-          {` · ${run.mode}`}
         </span>
       </div>
 

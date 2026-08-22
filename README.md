@@ -115,7 +115,10 @@ The pipeline must demonstrate that data is ingested on an ongoing basis (not a o
 |---|---|
 | **Overview** | Dataset totals and the full pipeline run history — sources, record counts, deltas, timings, per-source limitations, and the publication gate result. |
 | **Explore** | Map with pin-drop or GPS, configurable radius and roof-age threshold. Returns aged roofs and open roofing permits with contractor and BBB rating. |
+| **Ask** | Natural-language questions. The agent writes DuckDB SQL, your browser executes it, and the agent explains the rows — the query is shown so any answer can be checked rather than trusted. |
 | **Query** | SQL console. DuckDB runs in the browser tab against the published Parquet — there is no query server. |
+| **MCP tools** | The eight Elephant-compatible MCP tools, runnable in the page. The same definitions the MCP server registers, imported rather than reimplemented. |
+| **IPFS** | Content identifiers and IPNS names for every published artifact, and why the interactive views read the same bytes from the CDN. |
 | **Sources** | Records by source and provenance, and what could not be obtained, with evidence. |
 
 ## What is in the dataset
@@ -125,10 +128,11 @@ One full ingestion takes about 80 seconds.
 | | |
 |---|---|
 | Properties | **193,229** (194,715 fetched, 1,486 duplicate parcel rows reconciled) |
-| Permits | **74,834** — 50,407 from county records, 24,427 generated |
-| Total records | **268,063** |
+| Permits | **73,856** — 50,407 from county records, 23,449 generated |
+| Total records | **267,085** |
 | Geocoded | 193,012 (99.9%) |
-| Open permits | 16,588 |
+| County-published year built | 7,102 parcels (2018–2022 new construction) |
+| Roof ages: sourced / generated | 7,102 / 168,599 |
 | Owners with an out-of-area mailing address | 11,046 |
 
 The publication gate requires the exported row count to equal the number of distinct parcels with
@@ -137,15 +141,20 @@ no duplicate or null keys. A run that fails it exports nothing.
 ## Provenance
 
 Four requested signals — roof age, roofing permits, contractor identity and BBB rating — have no
-lawful public feed in Chester County. Pennsylvania issues building permits municipally rather than
-at county level, Chester County issues none at all, the state contractor registry blocks
+lawful county-wide feed in Chester County. Pennsylvania issues building permits municipally rather
+than at county level, Chester County issues none at all, the state contractor registry blocks
 non-browser clients, and BBB's terms prohibit automated collection. Evidence for each is in
 [docs/source-constraints.md](docs/source-constraints.md).
 
-Those four are generated. Every generated value is marked `provenance_tier = 'synthetic'` in the
-data and badged in the interface, and `built_year` is deliberately left null rather than filled
-with a generated number. Filter `provenance_tier = 'authoritative'` for strictly source-backed
-records. The full model is in [docs/provenance.md](docs/provenance.md).
+The rule is that wherever a real source exists, it wins. Roof age has one for part of the county:
+the Planning Commission publishes a year built for 7,102 parcels built 2018–2022, so those carry a
+real `built_year` and a roof age derived from it (`roof_age_basis = 'construction_year_proxy'`).
+
+Everything else is generated, marked `provenance_tier = 'synthetic'` in the data and badged in the
+interface. `built_year` is never generated — a parcel carries the county's year or none at all —
+because a fabricated value in a column consumers read as assessor-sourced is not fixed by a badge
+in a UI that most consumers never see. Filter `roof_age_basis <> 'synthetic'` for strictly
+source-backed roof ages. The full model is in [docs/provenance.md](docs/provenance.md).
 
 ## Running it
 
@@ -163,8 +172,37 @@ just deploy                 # cdk deploy to us-east-2
 `just ingest -- --limit 300` runs a fast smoke ingestion instead of the full county.
 
 ```bash
-just type-check && just lint && just test
+just check                  # format, types, tests, build - the same gate CI runs
 ```
+
+### The MCP server
+
+```bash
+just mcp                    # stdio MCP server, 8 Elephant-compatible tools
+```
+
+No environment and no ingestion are required — it reads the published dataset over HTTP. Point
+`ORACLE_DATASET_BASE` at a local `data/query-tables/chester` directory or an IPFS gateway path to
+read from somewhere else. To use it from an MCP client:
+
+```json
+{
+  "mcpServers": {
+    "oracle-chester": { "command": "npx", "args": ["tsx", "packages/mcp/src/server.ts"] }
+  }
+}
+```
+
+### Publishing to IPFS
+
+```bash
+just publish                # dry run — shows what would upload, uploads nothing
+just publish-live           # real publish; needs FILEBASE_* in .secrets.env
+```
+
+Publishing is a separate, explicit step rather than part of `just ingest`. Content-addressed data
+cannot be withdrawn once it propagates, so the pipeline prepares and validates while a human
+commits the publish.
 
 ## Architecture
 
@@ -195,9 +233,11 @@ county. The permit table follows the same rule against its 20 columns.
 ## Layout
 
 ```
-apps/web        Vite + React SPA — DuckDB-WASM query layer, MapLibre map, provenance badges
-apps/api        CDK infrastructure (us-east-2, CDK-only)
+apps/web             Vite + React SPA — DuckDB-WASM query layer, MapLibre map, provenance badges
+apps/api             CDK infrastructure (us-east-2, CDK-only)
+apps/api/src/agent   Agent Lambda — plans a query, then explains the rows the browser ran
 packages/pipeline    ArcGIS + EnerGov ingestion, transform, DuckDB staging, Parquet export
+packages/mcp         MCP server and the eight Elephant-compatible tool definitions
 packages/schema      Zod schemas for the query tables, provenance and run ledger
 packages/synthetic   Deterministic generator for the unobtainable signals — isolated on purpose
 packages/shared      EPSG:2272 reprojection, haversine, bounding boxes

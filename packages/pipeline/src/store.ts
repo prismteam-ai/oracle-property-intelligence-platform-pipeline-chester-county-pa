@@ -4,6 +4,8 @@ import * as path from 'node:path';
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 import type { PermitRecord, PropertyRecord, ValidationGate } from '@oracle/schema';
 
+import type { ConstructionYear } from './sources/construction';
+
 /**
  * DuckDB-backed staging store.
  *
@@ -231,11 +233,50 @@ export class OracleStore {
   }
 
   /**
+   * Apply county-published construction years, and the roof age derived from them.
+   *
+   * This is the one source that puts a real value in `built_year`. It runs before the synthetic
+   * stage so those parcels can be excluded there: an authoritative basis, once set, is never
+   * overwritten by a generated one.
+   */
+  async applyConstructionYears(rows: readonly ConstructionYear[]): Promise<number> {
+    if (rows.length === 0) return 0;
+
+    const file = path.join(this.shardDir, '_construction-years.ndjson').replaceAll('\\', '/');
+    await writeFile(file, `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`, 'utf8');
+
+    await this.connection.run(`
+      CREATE OR REPLACE TEMP TABLE construction_years AS
+      SELECT * FROM read_json(
+        '${file}',
+        format = 'newline_delimited',
+        columns = {'parcel_identifier': 'VARCHAR', 'built_year': 'BIGINT'}
+      );
+    `);
+
+    await this.connection.run(`
+      UPDATE properties AS p
+      SET built_year     = c.built_year,
+          roof_age_years = date_part('year', current_date) - c.built_year,
+          roof_age_basis = 'construction_year_proxy'
+      FROM construction_years AS c
+      WHERE p.parcel_identifier = c.parcel_identifier;
+    `);
+
+    // The matched count, not the input count. Not every construction UPI survives into the parcel
+    // layer, and reporting what we sent rather than what landed would overstate coverage.
+    const reader = await this.connection.runAndReadAll(
+      `SELECT count(*) AS n FROM properties WHERE roof_age_basis = 'construction_year_proxy';`,
+    );
+    return Number(reader.getRowObjects()[0]?.['n'] ?? 0);
+  }
+
+  /**
    * Apply generated roof ages to the loaded properties.
    *
-   * `built_year` is deliberately left untouched — the county publishes none, and writing a
-   * generated value into a column consumers read as assessor-sourced would be indistinguishable
-   * from fabrication. Only `roof_age_years` is set, always alongside
+   * `built_year` is deliberately left untouched here — a generated value in a column consumers
+   * read as assessor-sourced would be indistinguishable from fabrication, and the only rows that
+   * carry one got it from `applyConstructionYears`. Only `roof_age_years` is set, always alongside
    * `roof_age_basis = 'synthetic'`, so a consumer can filter generated values out with a single
    * predicate.
    */

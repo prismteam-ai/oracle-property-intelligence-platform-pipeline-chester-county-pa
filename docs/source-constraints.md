@@ -14,13 +14,15 @@ documentation about it.
 | Last sale date and price             | ✅ 182,120         | Chester County GIS                              |
 | Permits with open/close dates        | ✅ 50,407          | Chester County Health Dept (EnerGov)            |
 | Contractor identity on those permits | ✅                 | Chester County Health Dept (EnerGov)            |
-| **Year built / roof age**            | ❌                 | Not published anywhere in the county            |
+| Year built                           | ⚠️ 7,102           | Planning Commission; new builds 2018–2022 only  |
+| **Roof age, county-wide**            | ❌                 | No assessor year built and no roofing permits   |
 | **Roofing permits**                  | ❌                 | Issued municipally; portals disallow automation |
 | **Contractor registry**              | ❌                 | State registry blocks non-browser clients       |
 | **BBB ratings**                      | ❌                 | No public API; terms prohibit collection        |
 
-The four unavailable signals are generated instead, and every generated value is marked as such.
-See [provenance.md](./provenance.md).
+Where a signal is unavailable it is generated instead, and every generated value is marked as such.
+Where a real source exists it always wins: the 7,102 parcels with a county-published year built
+keep it, and nothing generated is written over them. See [provenance.md](./provenance.md).
 
 ---
 
@@ -143,13 +145,23 @@ good standing, and permit close-rate derived from the pipeline's own permit hist
 
 ### Year built / roof age
 
-Absent from every public Chester County source. This was confirmed against the layer backed by the
-county's own Tyler iasWorld CAMA system — the assessment system of record — not merely against the
-public copy, so the column is genuinely unpublished rather than filtered out.
+**Absent from the assessment roll.** Confirmed against the layer backed by the county's own Tyler
+iasWorld CAMA system — the assessment system of record — not merely against the public copy, so
+the column is genuinely unpublished rather than filtered out.
 
-The only partial substitute found is the Planning Commission's `Residential_Construction` layer:
-7,190 UPI-linked points carrying a construction year, covering new-home construction only, last
-edited 2024-03. That is under 4% of the county's residential stock.
+**One real source exists, and it is ingested.** The Planning Commission's `Residential_Construction`
+layer publishes 7,190 UPI-linked points carrying a construction year, field alias "Year Built",
+covering new-home construction 2018–2022 and last edited 2024-03. 7,102 of them match a parcel in
+the assessment layer — 3.7% of the county. Those parcels carry a real `built_year` and a roof age
+derived from it (`roof_age_basis = 'construction_year_proxy'`).
+
+Ingesting it does not solve roof age county-wide, and it was tempting to file the layer under
+"partial substitute" and generate everything uniformly instead. That would have been the wrong
+call: a real year for 3.7% of parcels is worth more to a consumer than a uniform generated one, and
+a source declared available but never read is indistinguishable from a source that does not exist.
+
+The remaining 186,127 parcels have no year built from any source. Their `built_year` stays null and
+their roof age, where they have one, is generated and flagged.
 
 ---
 
@@ -159,7 +171,7 @@ The pipeline supports falling back to Montgomery, Delaware or Bucks County when 
 dataset, and records per-source which county each dataset actually covers. **No fallback was
 required:** every loaded dataset covers Chester County.
 
-Fallback would not have helped for the four unavailable signals in any case. Municipal permitting
+Fallback would not have helped for the unavailable signals in any case. Municipal permitting
 is a structural property of Pennsylvania, not a quirk of one county — a survey of Bucks County
 found no county-level permit layer across all 512 of its GIS services, and of twelve municipalities
 examined, exactly one published a searchable issued-permit database.

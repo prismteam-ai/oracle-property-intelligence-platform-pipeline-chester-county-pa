@@ -48,11 +48,15 @@ export type SourceProvenance = z.infer<typeof sourceProvenanceSchema>;
 
 /** Why a property's roof age is believed to be what it is. Never silently assumed. */
 export const RoofAgeBasis = {
-  /** Assessor-published year built. Not available anywhere in Chester County. */
+  /** Assessor-published year built. Chester County's assessment roll carries no such column. */
   BuiltYear: 'built_year',
   /** Most recent roofing permit completion date. */
   LastRoofPermit: 'last_roof_permit',
-  /** County Planning Commission residential-construction year (7,190 parcels only). */
+  /**
+   * County Planning Commission residential-construction year, matched to 7,102 parcels.
+   * The year is authoritative; treating it as the roof's age is our inference, which is why it is
+   * a proxy rather than `built_year`.
+   */
   ConstructionYearProxy: 'construction_year_proxy',
   /** Generated because no public basis exists for this parcel. */
   Synthetic: 'synthetic',

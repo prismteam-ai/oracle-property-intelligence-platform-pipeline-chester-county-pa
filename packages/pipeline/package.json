@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Chester County ingestion pipeline - ArcGIS and EnerGov collection, Elephant-schema transform, DuckDB Parquet export, run ledger",
-  "main": "./src/index.ts",
   "scripts": {
     "start": "tsx src/cli.ts",
+    "stage": "tsx scripts/stage-data.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

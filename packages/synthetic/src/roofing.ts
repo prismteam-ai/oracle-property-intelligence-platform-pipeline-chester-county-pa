@@ -8,16 +8,18 @@ import { createRng, intBetween, weightedPick } from './rng';
  * Generated roof age and roofing permits.
  *
  * Chester County issues no building permits — Pennsylvania delegates that to its 73 municipalities
- * — and West Chester Borough disallows automated access to its permit portal. No year-built
- * column exists in the county's assessment data either.
- * So the two signals the roofing story is built on have no lawful public feed, and this module
- * generates them.
+ * — and West Chester Borough disallows automated access to its permit portal. The assessment roll
+ * carries no year-built column either. So the two signals the roofing story is built on have no
+ * lawful county-wide feed, and this module generates them for the parcels nothing else reaches.
  *
- * A deliberate constraint governs everything here: **`built_year` is never populated.** The county
- * genuinely does not publish it, and writing a generated value into a column consumers read as
- * assessor-sourced would be indistinguishable from a lie. Instead only `roof_age_years` is
- * generated, and it is always accompanied by `roof_age_basis: 'synthetic'` — one column, one
- * meaning, impossible to misread. A consumer wanting strictly sourced data filters on
+ * It runs last, and only over parcels with no authoritative basis: the 7,102 covered by the
+ * Planning Commission construction layer keep their real year built and are never touched here.
+ *
+ * A deliberate constraint governs everything in this module: **`built_year` is never populated.**
+ * Writing a generated value into a column consumers read as assessor-sourced would be
+ * indistinguishable from a lie, so a parcel either has the county's year or none at all. Instead
+ * only `roof_age_years` is generated, always accompanied by `roof_age_basis: 'synthetic'` — one
+ * column, one meaning, impossible to misread. A consumer wanting strictly sourced data filters on
  * `roof_age_basis <> 'synthetic'` and gets exactly that.
  */
 

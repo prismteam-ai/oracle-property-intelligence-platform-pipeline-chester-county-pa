@@ -45,7 +45,7 @@ export function ProvenanceTag({ tier }: { tier: Tier }) {
 const BASIS_COPY: Record<string, string> = {
   built_year: 'assessor year built',
   last_roof_permit: 'last roofing permit',
-  construction_year_proxy: 'county construction year',
+  construction_year_proxy: 'county year built',
   synthetic: 'generated',
   unknown: 'unknown',
 };

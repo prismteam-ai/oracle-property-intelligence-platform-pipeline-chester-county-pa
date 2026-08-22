@@ -152,8 +152,9 @@ export function transformParcel(
     roof_covering_material: null,
     property_type: a.CLASS === null ? null : (CLASS_TO_PROPERTY_TYPE[a.CLASS.trim()] ?? null),
     property_usage_type: trim(a.LUC),
-    // Not published anywhere in Chester County. Left null on the authoritative pass; the
-    // synthetic stage fills a flagged value and stamps roof_age_basis accordingly.
+    // Absent from the assessment roll. Filled later only for parcels the Planning Commission
+    // construction layer covers; everywhere else it stays null and the synthetic stage supplies a
+    // flagged roof age instead, never a year.
     built_year: null,
     livable_floor_area: null,
     total_area: a.SQFT_PLAN_TOT,
