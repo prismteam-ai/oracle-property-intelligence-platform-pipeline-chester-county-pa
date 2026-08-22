@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
@@ -146,6 +146,15 @@ export class OracleStore {
   /** Bulk-load every shard for a table. Returns the row count loaded. */
   async loadShards(table: 'properties' | 'permits'): Promise<number> {
     const glob = path.join(this.shardDir, `${table}-*.ndjson`).replaceAll('\\', '/');
+
+    // Nothing to load is a legitimate state, not a failure: a stage can produce no records — the
+    // generator emits no permits when it is given no residential parcels, which is what a small
+    // `--limit` smoke run does. `read_json` over a glob matching no files raises an IO error, so
+    // the emptiness has to be caught here rather than discovered as a crash.
+    const shards = await readdir(this.shardDir).catch(() => [] as string[]);
+    if (!shards.some((name) => name.startsWith(`${table}-`) && name.endsWith('.ndjson'))) {
+      return this.count(table);
+    }
 
     await this.connection.run(`
       INSERT INTO ${table}

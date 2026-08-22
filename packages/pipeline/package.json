@@ -10,7 +10,8 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "publish:dataset": "tsx src/publish-cli.ts"
+    "publish:dataset": "tsx src/publish-cli.ts",
+    "publish:dataset:live": "tsx src/publish-cli.ts --confirm"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1116.0",

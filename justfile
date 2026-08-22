@@ -65,4 +65,4 @@ publish:
 
 # Publish dataset artifacts to IPFS for real. Requires .secrets.env; cannot be undone.
 publish-live:
-    pnpm --filter @oracle/pipeline run publish:dataset -- --confirm
+    pnpm --filter @oracle/pipeline run publish:dataset:live
