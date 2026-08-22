@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.turbo/
+cdk.out/
+.cdk.staging/
+*.tsbuildinfo
+
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+.secrets.env
+
+# Ingested data artifacts are published to IPFS, not committed
+data/
+*.parquet
+*.duckdb
+*.csv
+*.csv.gz
+
+.DS_Store
+Thumbs.db

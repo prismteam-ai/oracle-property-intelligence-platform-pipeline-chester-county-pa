@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+allowBuilds:
+  # Vite's bundler; its postinstall fetches the platform-native binary.
+  esbuild: true
+minimumReleaseAgeExclude:
+  - eslint@10.9.0
