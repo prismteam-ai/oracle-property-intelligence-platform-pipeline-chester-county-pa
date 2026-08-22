@@ -102,3 +102,109 @@ The pipeline must demonstrate that data is ingested on an ongoing basis (not a o
 - [Roofing CRM & Lead Identification UI](https://github.com/prismteam-ai/roofing-crm)
 - [Soofi XYZ Team Kit](https://github.com/soofi-xyz/soofi-xyz-team-kit)
 - [Elephant Oracle Skills](https://github.com/elephant-xyz/skills)
+
+---
+
+# Implementation
+
+## Live runtime
+
+**https://d3dix6yacibswc.cloudfront.net** — public, no credentials, no setup.
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | Dataset totals and the full pipeline run history — sources, record counts, deltas, timings, per-source limitations, and the publication gate result. |
+| **Explore** | Map with pin-drop or GPS, configurable radius and roof-age threshold. Returns aged roofs and open roofing permits with contractor and BBB rating. |
+| **Query** | SQL console. DuckDB runs in the browser tab against the published Parquet — there is no query server. |
+| **Sources** | Records by source and provenance, and what could not be obtained, with evidence. |
+
+## What is in the dataset
+
+One full ingestion takes about 80 seconds.
+
+| | |
+|---|---|
+| Properties | **193,229** (194,715 fetched, 1,486 duplicate parcel rows reconciled) |
+| Permits | **74,834** — 50,407 from county records, 24,427 generated |
+| Total records | **268,063** |
+| Geocoded | 193,012 (99.9%) |
+| Open permits | 16,588 |
+| Owners with an out-of-area mailing address | 11,046 |
+
+The publication gate requires the exported row count to equal the number of distinct parcels with
+no duplicate or null keys. A run that fails it exports nothing.
+
+## Provenance
+
+Four requested signals — roof age, roofing permits, contractor identity and BBB rating — have no
+lawful public feed in Chester County. Pennsylvania issues building permits municipally rather than
+at county level, Chester County issues none at all, the state contractor registry blocks
+non-browser clients, and BBB's terms prohibit automated collection. Evidence for each is in
+[docs/source-constraints.md](docs/source-constraints.md).
+
+Those four are generated. Every generated value is marked `provenance_tier = 'synthetic'` in the
+data and badged in the interface, and `built_year` is deliberately left null rather than filled
+with a generated number. Filter `provenance_tier = 'authoritative'` for strictly source-backed
+records. The full model is in [docs/provenance.md](docs/provenance.md).
+
+## Running it
+
+Requires Node 24+, pnpm and [`just`](https://github.com/casey/just). AWS credentials are needed
+only to deploy.
+
+```bash
+just setup                  # install workspace dependencies
+just ingest                 # full county ingestion (~80s) -> DuckDB + Parquet
+just stage-data             # copy artifacts into the web bundle
+just build                  # build every package
+just deploy                 # cdk deploy to us-east-2
+```
+
+`just ingest -- --limit 300` runs a fast smoke ingestion instead of the full county.
+
+```bash
+just type-check && just lint && just test
+```
+
+## Architecture
+
+No database, no VPC, no always-on compute. The pipeline writes a single Parquet file per table;
+the browser reads it directly over HTTP byte ranges with DuckDB-WASM, so the analytical engine is
+the visitor's own tab and answering a query costs nothing. Measured on the deployed site: 200 rows
+in 72 ms over a 15 MB Parquet.
+
+Standing cost is about **$0.01/month** — S3 storage only. The Lambda and CloudFront free tiers are
+perpetual, and there is no NAT gateway, managed database or search cluster.
+
+**Browser requirements:** WebAssembly and Web Workers. No DuckDB extension is loaded and no browser
+extension is needed. Both the `eh` and `mvp` WASM bundles ship with runtime feature detection —
+Chrome/Edge 90+, Firefox 89+ and Safari 15+ use `eh`. The multithreaded `coi` bundle is
+deliberately not used, so no COOP/COEP headers are required.
+
+Details, deployment findings and the deviations from the standard stack are in
+[docs/architecture.md](docs/architecture.md).
+
+## Schema
+
+The published property table carries the 37 columns of the Elephant county query table, in
+published order and with published types, read from the live Lee, Palm Beach, Miami-Dade, Orange
+and Santa Clara datasets. Twelve columns are added as a strict superset — owner mailing address,
+provenance, roof-age basis, run id — so `SELECT <the 37>` behaves identically here as on any other
+county. The permit table follows the same rule against its 20 columns.
+
+## Layout
+
+```
+apps/web        Vite + React SPA — DuckDB-WASM query layer, MapLibre map, provenance badges
+apps/api        CDK infrastructure (us-east-2, CDK-only)
+packages/pipeline    ArcGIS + EnerGov ingestion, transform, DuckDB staging, Parquet export
+packages/schema      Zod schemas for the query tables, provenance and run ledger
+packages/synthetic   Deterministic generator for the unobtainable signals — isolated on purpose
+packages/shared      EPSG:2272 reprojection, haversine, bounding boxes
+```
+
+## Documentation
+
+- [docs/source-constraints.md](docs/source-constraints.md) — every source, what it supplies, and the evidence where it supplies nothing
+- [docs/provenance.md](docs/provenance.md) — the sourced / derived / generated model
+- [docs/architecture.md](docs/architecture.md) — design, cost, deployment findings, deviations

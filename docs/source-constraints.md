@@ -1,0 +1,165 @@
+# Source constraints
+
+Every upstream this pipeline reads, what it supplies, and — where it supplies nothing — the
+evidence for why. Each finding below was produced by calling the endpoint, not by reading
+documentation about it.
+
+## Summary
+
+| Signal                               | Available          | Source                                          |
+| ------------------------------------ | ------------------ | ----------------------------------------------- |
+| Property / parcel records            | ✅ 193,229         | Chester County GIS                              |
+| Coordinates                          | ✅ 193,012 (99.9%) | Chester County GIS                              |
+| Owner name and mailing address       | ✅ 192,706         | Chester County GIS                              |
+| Last sale date and price             | ✅ 182,120         | Chester County GIS                              |
+| Permits with open/close dates        | ✅ 50,407          | Chester County Health Dept (EnerGov)            |
+| Contractor identity on those permits | ✅                 | Chester County Health Dept (EnerGov)            |
+| **Year built / roof age**            | ❌                 | Not published anywhere in the county            |
+| **Roofing permits**                  | ❌                 | Issued municipally; portals disallow automation |
+| **Contractor registry**              | ❌                 | State registry blocks non-browser clients       |
+| **BBB ratings**                      | ❌                 | No public API; terms prohibit collection        |
+
+The four unavailable signals are generated instead, and every generated value is marked as such.
+See [provenance.md](./provenance.md).
+
+---
+
+## Available sources
+
+### Chester County GIS — Parcels (assessor)
+
+```
+https://services.arcgis.com/G4S1dGvn7PIgYd6Y/arcgis/rest/services/Parcels_owners/FeatureServer/0
+```
+
+Public ArcGIS REST service. No authentication, no API key, no rate limit encountered.
+194,715 features, of which 175,960 are residential. `maxRecordCount` is 2,000, so a full pull is
+roughly 98 paged requests taking about 60 seconds.
+
+Supplies `UPI` (the county's parcel key, and the join key for everything downstream), owner names,
+owner mailing address, situs address, assessed and land value, last sale price, deed recording
+date, land-use and class codes, municipality, acreage, and `XCOORD`/`YCOORD`.
+
+**Coordinates are in EPSG:2272** (NAD83 / Pennsylvania South, US survey feet), not lat/lon. They
+are reprojected during ingestion; conversions landing outside the county envelope are rejected
+rather than emitted, because a bad projection silently puts pins in the Atlantic and corrupts
+every radius query that touches them. 226 parcels fail this check and are retained without
+coordinates — queryable, not mappable.
+
+**Duplicate keys.** The service publishes one feature per _polygon_, not per parcel, so a parcel
+divided by a road or stream arrives as several features sharing a UPI. Observed: 2,131 rows across
+645 UPIs, byte-identical apart from `OBJECTID`. These are reconciled to one row per parcel,
+preferring the row carrying geometry, then the lowest source id so reruns are deterministic.
+
+**Incremental refresh.** Three date columns exist (`MODIFY_DATE`, `CREATE_DATE`, `ACTIVE_DATE`) but
+`MODIFY_DATE` is sparsely populated and null on records that demonstrably changed recently. It is
+not a usable watermark. The pipeline therefore does a full pull and diffs on content. The
+`Site_Address_Points` layer (246,929 points, joins on `UPI`) does carry a reliable
+`LAST_EDIT_DATE` and is the better watermark if narrowing the window later becomes necessary.
+
+**Licensing.** Published under CC BY-NC-SA, and the county GIS Access Policy restricts
+redistribution without written consent. Attribution is carried on every record and displayed in
+the UI. Commercial licensing is available from Chester County GIS Services.
+
+### Chester County Health Department — Well and Sewage Permits (Tyler EnerGov)
+
+```
+.../EnerGov_Services/EnerGov_Data_D_CL2/MapServer/11   WellPermits    18,297
+.../EnerGov_Services/EnerGov_Data_D_CL2/MapServer/12   SewagePermits  32,110
+```
+
+These are Health Department permits, not construction permits. They are ingested because they are
+the only genuinely parcel-linked permit records the county publishes, and they carry real
+applicant names and real open and close dates. That makes them the sourced proof that the permit
+data model, the UPI join and the open-duration logic all work against real records — independent
+of any generated roofing data.
+
+The two layers are near-identical but not interchangeable: the application-date column is
+`AppDate` on wells and `App_Date` on sewage. Reading the wrong one yields a null column and a
+permit that appears never to have been applied for.
+
+**Statuses are department-prefixed** (`HD - Issued`, `HD - Approved`, `HD - Expired`). Exact-string
+comparison against a list of open statuses matches nothing and classifies the entire county as
+closed. Open/closed is determined by stripping the prefix and testing against a closed list of
+_terminal_ statuses, so an unrecognised status reads as open.
+
+A third layer, `EnerGov_History_D_CL2`, was evaluated and rejected: its `WORKCLASS` column contains
+opaque GUIDs with no published lookup table, making the records untypeable.
+
+---
+
+## Unavailable sources
+
+### Roofing permits — issued municipally, not by the county
+
+Pennsylvania delegates building permits to municipalities under the Uniform Construction Code.
+**Chester County issues no building permits at all.** All 2,582 items in the county's ArcGIS
+organisation were searched for `permit`, `building` and `roof`; no building-permit layer exists.
+
+That leaves 73 separate municipal systems. West Chester Borough — the municipality the demo
+centres on — runs a SmartGov portal whose `robots.txt` disallows exactly the paths holding permit
+records:
+
+```
+User-agent: *
+Disallow: /PermittingPublic/
+Disallow: /Parcels/
+Disallow: /ApplicationPublic/
+```
+
+No JSON or REST interface was found (four candidate paths returned 404). Automated collection is
+explicitly disallowed. The compliant routes are a Right-to-Know Law request to the Borough or a
+data-sharing agreement with its Building & Housing Department.
+
+### Contractor registry — PA Attorney General (HICPA)
+
+```
+https://hicsearch.attorneygeneral.gov/     → HTTP 403
+https://www.attorneygeneral.gov/hicsearch/ → HTTP 403, redirect to /blocked/
+```
+
+Home Improvement Contractor registration is mandatory in Pennsylvania for anyone performing more
+than $5,000 of work per year, so essentially every legitimate roofer is in this registry — and it
+is searchable by county, which is exactly the filter a county-scoped product wants.
+
+The entire `attorneygeneral.gov` estate sits behind a WAF that rejects any non-browser user agent.
+There is no documented API and no bulk export. A Right-to-Know request to the Bureau of Consumer
+Protection for the registrant list, refreshed periodically, is the only compliant route.
+
+### BBB contractor ratings
+
+```
+https://api.bbb.org/api/orgs/search  → HTTP 401 (partner-gated)
+https://www.bbb.org/robots.txt       → Cloudflare interstitial
+```
+
+An API exists but is partner-gated with no self-serve access. The public site returns a Cloudflare
+challenge even for `robots.txt`, and the terms of use prohibit automated collection. Third-party
+BBB scrapers exist; using one relocates the terms-of-use problem rather than solving it.
+
+**No compliant programmatic path exists.** If contractor reputation were required for production,
+the defensible substitute is a score built from HICPA registration status, Department of State
+good standing, and permit close-rate derived from the pipeline's own permit history.
+
+### Year built / roof age
+
+Absent from every public Chester County source. This was confirmed against the layer backed by the
+county's own Tyler iasWorld CAMA system — the assessment system of record — not merely against the
+public copy, so the column is genuinely unpublished rather than filtered out.
+
+The only partial substitute found is the Planning Commission's `Residential_Construction` layer:
+7,190 UPI-linked points carrying a construction year, covering new-home construction only, last
+edited 2024-03. That is under 4% of the county's residential stock.
+
+---
+
+## Fallback counties
+
+The pipeline supports falling back to Montgomery, Delaware or Bucks County when Chester lacks a
+dataset, and records per-source which county each dataset actually covers. **No fallback was
+required:** every loaded dataset covers Chester County.
+
+Fallback would not have helped for the four unavailable signals in any case. Municipal permitting
+is a structural property of Pennsylvania, not a quirk of one county — a survey of Bucks County
+found no county-level permit layer across all 512 of its GIS services, and of twelve municipalities
+examined, exactly one published a searchable issued-permit database.
