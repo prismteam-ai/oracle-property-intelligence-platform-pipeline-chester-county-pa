@@ -140,7 +140,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     // boundary between what was sourced and what was generated is obvious in the code as well as
     // in the data. See docs/provenance.md.
     await store.clearShards();
-    const synthetic = await applySyntheticSignals(store, runId, sources);
+    const synthetic = await applySyntheticSignals(store, runId, sources, previous);
 
     const permitCount = await store.count('permits');
 
@@ -247,6 +247,7 @@ async function applySyntheticSignals(
   store: OracleStore,
   runId: string,
   sources: SourceRunStats[],
+  previous: PipelineRun | null,
 ): Promise<SyntheticSummary> {
   const startedAt = Date.now();
   const now = new Date();
@@ -315,10 +316,10 @@ async function applySyntheticSignals(
     coverage: { countyName: PRIMARY_COUNTY, isPrimary: true, fallbackReason: null },
     recordsFetched: permitTotal,
     recordsLoaded: permitTotal,
-    inserted: permitTotal,
-    updated: 0,
-    unchanged: 0,
-    removed: 0,
+    // Diffed like any other source. The generator is deterministic, so a repeat run over an
+    // unchanged parcel set regenerates identical records — reporting them as newly inserted
+    // would overstate every incremental run by the full generated volume.
+    ...deltaAgainst(previous, SYNTHETIC_ROOFING_SOURCE, permitTotal),
     fetchDurationMs: Date.now() - startedAt,
     limitations: [
       {
