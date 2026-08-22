@@ -87,12 +87,46 @@ export class OracleChesterCountyStack extends cdk.Stack {
       ],
     });
 
+    // The bundle carries the DuckDB WASM runtime and the published Parquet tables, so the
+    // deployment Lambda unzips well over a hundred megabytes. The 128 MB / 512 MB defaults fail
+    // on that with an opaque out-of-space error partway through the upload.
+    const deploymentCapacity = {
+      memoryLimit: 1024,
+      ephemeralStorageSize: cdk.Size.gibibytes(2),
+      // Pruning is disabled because two deployments share one bucket: whichever ran second would
+      // delete the other's objects. Vite content-hashes every filename, so superseded assets are
+      // inert rather than stale, and the bucket is torn down with the stack.
+      prune: false,
+    };
+
     new s3deploy.BucketDeployment(this, 'SiteDeployment', {
       sources: [s3deploy.Source.asset(WEB_DIST)],
       destinationBucket: siteBucket,
       distribution: this.distribution,
       distributionPaths: ['/*'],
-      prune: true,
+      exclude: ['*.wasm'],
+      ...deploymentCapacity,
+    });
+
+    /**
+     * The WASM binaries are uploaded separately because they are gzipped at build time.
+     *
+     * CloudFront's automatic compression stops at 10 MB and the DuckDB runtime is roughly 36 MB,
+     * so left alone it ships uncompressed — a 36 MB download before the first query can run.
+     * `compress-wasm.ts` gzips them during the build; this deployment is what tells S3 to serve
+     * them with the matching `Content-Encoding`, without which a browser receives gzip bytes
+     * labelled as WebAssembly and fails to instantiate the module.
+     */
+    new s3deploy.BucketDeployment(this, 'WasmDeployment', {
+      sources: [s3deploy.Source.asset(WEB_DIST)],
+      destinationBucket: siteBucket,
+      distribution: this.distribution,
+      distributionPaths: ['/assets/*.wasm'],
+      exclude: ['*'],
+      include: ['*.wasm'],
+      contentType: 'application/wasm',
+      contentEncoding: 'gzip',
+      ...deploymentCapacity,
     });
 
     new cdk.CfnOutput(this, 'SiteUrl', {

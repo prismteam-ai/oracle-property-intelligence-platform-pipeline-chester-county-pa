@@ -11,8 +11,10 @@ cdk.out/
 !.env.example
 .secrets.env
 
-# Ingested data artifacts are published to IPFS, not committed
+# Ingested data artifacts are published to IPFS, not committed. Regenerate with
+# `just ingest` followed by `just stage-data`.
 data/
+apps/web/public/dataset/
 *.parquet
 *.duckdb
 *.csv

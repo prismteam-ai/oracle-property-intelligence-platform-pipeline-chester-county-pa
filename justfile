@@ -44,3 +44,11 @@ bootstrap:
 # Run the full ingestion pipeline for Chester County
 ingest *ARGS:
     pnpm --filter @oracle/pipeline run start {{ARGS}}
+
+# Copy the latest pipeline artifacts into the web app so they ship with the site bundle
+stage-data:
+    mkdir -p apps/web/public/dataset
+    cp packages/pipeline/data/query-tables/chester/query-table.parquet apps/web/public/dataset/
+    cp packages/pipeline/data/query-tables/chester/permit-table.parquet apps/web/public/dataset/
+    cp packages/pipeline/data/run-ledger.json apps/web/public/dataset/
+    @ls -lh apps/web/public/dataset/
