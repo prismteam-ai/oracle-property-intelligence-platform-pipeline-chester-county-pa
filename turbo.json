@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "//": "@oracle/web#build declares public/** as an input because the staged dataset lives there and is gitignored. Turbo hashes git-tracked files by default, so without this a freshly ingested dataset does not change the build hash: turbo replays a cached dist/ and the deploy silently ships the previous data.",
+  "//": "Two package-specific overrides, both load-bearing. @oracle/web#build declares public/** as an input because the staged dataset lives there and is gitignored: turbo hashes git-tracked files by default, so without this a freshly ingested dataset does not change the build hash, turbo replays a cached dist/, and the deploy silently ships the previous data. @oracle/api#test depends on that build because it synthesises the CDK stack, which reads apps/web/dist as a deployment asset \u2014 declared here rather than relying on CI step order, since `pnpm test` on its own has to work too.",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -21,6 +21,9 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "public/**"],
       "outputs": ["dist/**"]
+    },
+    "@oracle/api#test": {
+      "dependsOn": ["^build", "@oracle/web#build"]
     }
   }
 }
