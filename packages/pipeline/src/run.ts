@@ -7,6 +7,7 @@ import {
   generateRoofData,
 } from '@oracle/synthetic';
 
+import { writeCoverage } from './coverage';
 import { appendRun, lastSuccessfulRun, newRunId, readLedger } from './ledger';
 import { ENERGOV_LAYERS, fetchEnerGovPermits } from './sources/energov';
 import { PARCELS, UNAVAILABLE_SOURCES } from './sources/catalog';
@@ -227,6 +228,10 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     };
 
     await appendRun(options.dataDir, run);
+    // Coverage is published with the tables so consumers can qualify an answer by what the
+    // dataset actually contains rather than assuming it is complete.
+    await writeCoverage(options.dataDir, run);
+
     return { run, propertyParquet, permitParquet };
   } finally {
     store.close();

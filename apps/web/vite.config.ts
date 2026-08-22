@@ -15,7 +15,9 @@ export default defineConfig({
     // DuckDB-WASM ships large worker bundles; the default 500 kB warning is pure noise here.
     chunkSizeWarningLimit: 4096,
   },
-  worker: {
-    format: 'es',
-  },
+  // No `worker.format` override. Forcing ES-module workers breaks MapLibre, whose tile worker is
+  // classic — the map then mounts, sizes itself and handles clicks perfectly while rendering
+  // nothing at all, because tile parsing happens in that worker. DuckDB is unaffected either way:
+  // its worker is constructed from a URL with an explicit `{ type: 'module' }`, which this setting
+  // does not govern.
 });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Artifacts } from './views/Artifacts';
 import { Explore } from './views/Explore';
 import { Overview } from './views/Overview';
 import { Query } from './views/Query';
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'explore', label: 'Explore', render: () => <Explore /> },
   { id: 'query', label: 'Query', render: () => <Query /> },
   { id: 'tools', label: 'MCP tools', render: () => <Tools /> },
+  { id: 'artifacts', label: 'IPFS', render: () => <Artifacts /> },
   { id: 'sources', label: 'Sources', render: () => <Sources /> },
 ] as const;
 

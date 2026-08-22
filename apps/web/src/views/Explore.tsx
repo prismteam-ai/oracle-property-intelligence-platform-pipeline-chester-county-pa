@@ -2,9 +2,11 @@ import {
   GeolocateControl,
   Map as MapLibreMap,
   NavigationControl,
+  setWorkerUrl,
   type GeoJSONSource,
-  type MapMouseEvent,
+  type StyleSpecification,
 } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
 
 import { AsyncBoundary } from '../components/Async';
@@ -13,8 +15,51 @@ import { DEFAULT_RADIUS_MILES, DEFAULT_ROOF_AGE_THRESHOLD, WEST_CHESTER } from '
 import { findAgedRoofs, findOpenPermits, type LatLon } from '../data/queries';
 import { useAsync } from '../hooks/useAsync';
 
-/** Free vector basemap requiring no API key. Attribution is rendered by the map control. */
-const BASEMAP = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+/**
+ * MapLibre 6 ships its tile worker as a separate module and does not locate it on its own — there
+ * is no `new Worker(...)` and no inline Blob fallback in the main bundle, so a bundler build must
+ * point at it explicitly.
+ *
+ * The `?worker&url` suffix matters. Plain `?url` copies the file verbatim as a static asset
+ * without rewriting its imports, so the worker's own `import './maplibre-gl-shared.mjs'` resolves
+ * to a path the build never emitted and the worker dies on load. `?worker&url` makes Vite bundle
+ * it, inlining those dependencies.
+ *
+ * Getting this wrong fails in the worst possible way: the map mounts, sizes itself, accepts clicks
+ * and reports no error, while its style never finishes loading — so no sources are created, no
+ * tiles are ever requested, and the canvas stays empty.
+ */
+setWorkerUrl(maplibreWorkerUrl);
+
+/**
+ * A raster basemap, defined inline rather than fetched as a vector style.
+ *
+ * This is deliberately the simplest thing that can work. A vector style pulls a style document,
+ * a sprite sheet, glyph ranges and protobuf tiles that must be decoded in a worker — four
+ * independent things that can fail, none of which report anything useful when they do. Raster
+ * tiles are plain PNGs drawn straight to the canvas: if the network request succeeds, the pixels
+ * appear.
+ *
+ * Light rather than dark on purpose. Against a dark basemap, "failed to render" and "rendered
+ * correctly" look identical, which is exactly the ambiguity that made this hard to diagnose.
+ */
+const BASEMAP: StyleSpecification = {
+  version: 8,
+  sources: {
+    basemap: {
+      type: 'raster',
+      tiles: [
+        'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+        'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+        'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© OpenStreetMap contributors © CARTO',
+    },
+  },
+  layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
+};
 
 const RESULTS_SOURCE = 'results';
 const RADIUS_SOURCE = 'radius';
@@ -52,6 +97,7 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -69,8 +115,16 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
     instance.addControl(new NavigationControl(), 'top-right');
     instance.addControl(new GeolocateControl({ trackUserLocation: false }), 'top-right');
 
-    instance.on('click', (event: MapMouseEvent) => {
+    instance.on('click', (event) => {
       pickRef.current({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
+    });
+
+    // MapLibre reports style, source and worker failures through this event and nowhere else. A
+    // map whose tile worker fails still mounts, sizes itself and handles clicks — it simply draws
+    // nothing — so without this the only symptom is a black rectangle and an empty console.
+    instance.on('error', (event) => {
+      const reported = (event as unknown as { error?: { message?: string } }).error?.message;
+      setFailure(reported ?? 'The map failed to load.');
     });
 
     instance.on('load', () => {
@@ -144,7 +198,16 @@ function MapPanel({ centre, radiusMiles, points, onPick }: MapPanelProps) {
     });
   }, [ready, points]);
 
-  return <div className="map" ref={container} />;
+  return (
+    <>
+      {failure !== null && (
+        <p className="status status--error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="map" ref={container} />
+    </>
+  );
 }
 
 export function Explore() {

@@ -533,6 +533,9 @@ body {
 
 .map {
   height: 26rem;
+  /* Light ground beneath the tiles: the canvas is transparent until they arrive, and against the
+     dark card that made a slow load indistinguishable from a broken one. */
+  background: #e8e8e8;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -616,4 +619,23 @@ body {
   .map {
     height: 20rem;
   }
+}
+
+/* ---------- key/value lists ---------- */
+
+.kv {
+  margin: 0.5rem 0 0.7rem;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.8rem;
+  font-size: 0.78rem;
+}
+
+.kv dt {
+  color: var(--text-dim);
+}
+
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
