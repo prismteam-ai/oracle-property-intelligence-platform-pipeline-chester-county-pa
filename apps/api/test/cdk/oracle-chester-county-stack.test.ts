@@ -8,6 +8,10 @@ import { OracleChesterCountyStack } from '../../cdk/lib/oracle-chester-county-st
 describe('OracleChesterCountyStack', () => {
   let template: Template;
 
+  // Synthesis bundles the Lambda with esbuild, which is slow the first time and slower on a cold
+  // CI runner. Vitest's 10s default hook timeout is sized for unit tests, not for a build; this
+  // suite has been measured at 7.2s locally, close enough to the default that a slower runner
+  // would fail it in a way that reads like a broken stack rather than a slow one.
   beforeAll(() => {
     const app = new cdk.App();
     const stack = new OracleChesterCountyStack(app, 'TestStack', {
@@ -15,7 +19,7 @@ describe('OracleChesterCountyStack', () => {
       tags: { project_name: PROJECT_NAME },
     });
     template = Template.fromStack(stack);
-  });
+  }, 120_000);
 
   it('serves the site over HTTPS only', () => {
     // Visitors reach this site from a browser with no credentials; an http:// origin would be a
