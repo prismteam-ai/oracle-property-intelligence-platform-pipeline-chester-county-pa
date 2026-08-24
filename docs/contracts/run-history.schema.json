@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oracle-pi-challenge.local/contracts/run-history.schema.json",
+  "title": "Oracle county ingest run history",
+  "type": "object",
+  "required": ["countySlug", "stateCode", "fips", "ipnsName", "runs"],
+  "additionalProperties": false,
+  "properties": {
+    "countySlug": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "stateCode": { "type": "string", "minLength": 2, "maxLength": 2 },
+    "fips": { "type": "string", "pattern": "^[0-9]{5}$" },
+    "ipnsName": { "type": "string" },
+    "linkedFromCoverage": { "type": "boolean" },
+    "runs": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "required": [
+          "runId",
+          "startedAt",
+          "finishedAt",
+          "windowKind",
+          "sources",
+          "primaryCounty",
+          "limitations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runId": { "type": "string" },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "finishedAt": { "type": ["string", "null"], "format": "date-time" },
+          "windowKind": { "enum": ["pilot", "full", "incremental"] },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "source",
+                "countySlug",
+                "fips",
+                "isFallback",
+                "ingestedCount",
+                "expectedCount",
+                "newCount",
+                "changedCount",
+                "unchangedCount"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "enum": [
+                    "appraisal",
+                    "permits",
+                    "ownership",
+                    "contractor",
+                    "bbb",
+                    "business",
+                    "coordinates",
+                    "sunbiz"
+                  ]
+                },
+                "countySlug": { "type": "string" },
+                "fips": { "type": "string" },
+                "isFallback": { "type": "boolean" },
+                "ingestedCount": { "type": "integer", "minimum": 0 },
+                "expectedCount": { "type": ["integer", "null"], "minimum": 0 },
+                "newCount": { "type": "integer", "minimum": 0 },
+                "changedCount": { "type": "integer", "minimum": 0 },
+                "unchangedCount": { "type": "integer", "minimum": 0 },
+                "status": {
+                  "enum": ["completed", "partial", "skipped", "failed"]
+                },
+                "skipReason": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "primaryCounty": {
+            "type": "object",
+            "required": ["slug", "fips", "stateCode"],
+            "additionalProperties": false,
+            "properties": {
+              "slug": { "type": "string" },
+              "fips": { "type": "string" },
+              "stateCode": { "type": "string" }
+            }
+          },
+          "limitations": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

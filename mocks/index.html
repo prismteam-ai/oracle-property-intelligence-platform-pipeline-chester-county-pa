@@ -1,0 +1,1493 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Oracle pipeline explorer · Chester County, PA</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!--
+      THESIS: SaaS-style explorer — header tabs switch one view at a time; county picker scopes ingest truth across published and fallback geographies.
+      OWN-WORLD: Category-standard shadcn ops console. White ground, ink #111827, accent #2563eb, 1px hairlines, 12px corners, Geist, status chips.
+      STORY: Pick a county, scan run history and source coverage, see IPFS artifacts, try roofing questions honestly (blocked-beat narration), read the MCP catalogue.
+      FIRST VIEWPORT: Compact bar — mark, wordmark, county trigger, tab nav. Data Source opens with summary stat cards, then run history.
+      FORM: Canon category-standard ops console, seed 8bb80b3e. User-pinned views: data source · query · MCP.
+    -->
+    <a class="skip" href="#view-ingest">Skip to data sources</a>
+
+    <header class="top">
+      <div class="top__row">
+        <div class="top__brand">
+          <span class="mark" aria-hidden="true"><span class="mark__inset"></span></span>
+          <div class="top__title-row">
+            <p class="product">Oracle pipeline explorer</p>
+            <button
+              type="button"
+              class="place place--picker"
+              id="county-trigger"
+              aria-haspopup="dialog"
+              aria-controls="county-dialog"
+              aria-expanded="false"
+            >
+              <span id="county-label">Chester County, PA · FIPS 42029</span>
+              <svg class="place__chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <nav class="sections" aria-label="Views" role="tablist">
+          <button type="button" role="tab" id="tab-ingest" aria-selected="true" aria-controls="view-ingest" data-view="ingest">
+            Data Source
+          </button>
+          <button type="button" role="tab" id="tab-query" aria-selected="false" aria-controls="view-query" data-view="query">
+            Query
+          </button>
+          <button type="button" role="tab" id="tab-mcp" aria-selected="false" aria-controls="view-mcp" data-view="mcp">
+            MCP
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section
+        id="view-ingest"
+        class="view"
+        role="tabpanel"
+        aria-labelledby="tab-ingest"
+        tabindex="0"
+      >
+        <div class="ingest-stats" id="ingest-stats" role="list" aria-label="County coverage summary"></div>
+        <h1>What was ingested</h1>
+        <p class="lede" id="ingest-lede">
+          Published Chester records, with named limits. This is not the full county.
+          Queries run in this browser from public files. Oracle’s database is paused.
+        </p>
+
+        <section class="ingest-block" aria-labelledby="run-history-title">
+          <h2 id="run-history-title" class="section-title">Run history</h2>
+          <div id="run-history-wrap">
+            <div class="table-wrap" id="run-history-table-wrap">
+              <table>
+                <caption>
+                  Pipeline windows
+                  <span class="tag">SYNTHETIC timestamps</span>
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Run</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Finished</th>
+                    <th scope="col">Delta (appraisal)</th>
+                    <th scope="col">Limits</th>
+                  </tr>
+                </thead>
+                <tbody id="run-history-rows"></tbody>
+              </table>
+            </div>
+            <p class="run-history-note" id="run-history-note" hidden></p>
+          </div>
+        </section>
+
+        <section class="ingest-block" aria-labelledby="source-coverage-title">
+          <h2 id="source-coverage-title" class="section-title">Source coverage</h2>
+          <div class="table-wrap">
+            <table>
+              <caption>Records by source</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col">County</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Folios / rows</th>
+                  <th scope="col">Limitation</th>
+                </tr>
+              </thead>
+              <tbody id="ingest-rows"></tbody>
+            </table>
+          </div>
+
+          <aside class="geo" role="note" id="geo-note">
+            <svg class="geo__icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.25" />
+              <circle cx="8" cy="5" r="1" fill="currentColor" />
+              <path d="M8 7.25v4.25" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+            </svg>
+            <p id="geo-text">
+              West Chester Borough, Coatesville City, Malvern Borough, Kennett Square Borough · 4/73.
+              Fallbacks Montgomery → Delaware → Bucks are per source and never merged into Chester.
+            </p>
+          </aside>
+        </section>
+
+        <section class="ingest-block" aria-labelledby="artifacts-title">
+          <h2 id="artifacts-title" class="section-title">IPFS artifacts</h2>
+          <p class="section-lede">
+            Published IPNS handles for eligible dataset artifacts. Oracle query compute stays off after publish.
+          </p>
+          <ul class="artifacts artifacts--panel" id="artifact-list"></ul>
+        </section>
+      </section>
+
+      <section
+        id="view-query"
+        class="view"
+        role="tabpanel"
+        aria-labelledby="tab-query"
+        tabindex="0"
+        hidden
+      >
+        <aside class="blocked-beats" id="blocked-beats" role="note" aria-labelledby="blocked-beats-title">
+          <h2 id="blocked-beats-title" class="blocked-beats__title">Demo beats blocked by data limits</h2>
+          <dl class="blocked-beats__list" id="blocked-beats-list"></dl>
+          <p class="blocked-beats__score" id="blocked-beats-score"></p>
+        </aside>
+
+        <h1>Ask the roofing questions</h1>
+        <p class="lede" id="query-lede">
+          Defaults match the demo: West Chester, PA, 5 miles, roofs older than 15 years, ownership longer than 10 years.
+          A 5-mile West Chester radius does not include Coatesville.
+        </p>
+
+        <div class="query-workspace">
+          <p class="query-workspace__kind">DuckDB-wasm · public IPNS · radius query</p>
+
+          <form class="query-form" action="#view-query" method="get">
+            <div class="query-form__primary">
+              <label class="query-field">
+                <span class="query-field__label">lat</span>
+                <input type="text" name="lat" id="query-lat" value="39.9607" inputmode="decimal" />
+              </label>
+              <label class="query-field">
+                <span class="query-field__label">lng</span>
+                <input type="text" name="lng" id="query-lng" value="-75.6055" inputmode="decimal" />
+              </label>
+              <label class="query-field">
+                <span class="query-field__label">radius miles</span>
+                <input type="number" name="radius" id="query-radius" value="5" min="1" max="50" />
+              </label>
+            </div>
+
+            <div class="query-form__center">
+              <p class="query-form__center-label">Center</p>
+              <div class="center-panel center-panel--unified">
+                <div class="center-block center-block--muni">
+                  <span class="center-block__label">Municipality</span>
+                  <div class="typeahead" id="muni-typeahead">
+                    <input
+                      type="text"
+                      name="center"
+                      id="query-center"
+                      value="West Chester, PA"
+                      autocomplete="off"
+                      aria-autocomplete="list"
+                      aria-controls="muni-suggestions"
+                      aria-expanded="false"
+                      placeholder="Search pilot municipalities"
+                    />
+                    <ul class="typeahead__list" id="muni-suggestions" role="listbox" hidden></ul>
+                  </div>
+                </div>
+
+                <div class="center-block center-block--map">
+                  <span class="center-block__label">Map</span>
+                  <button
+                    type="button"
+                    class="map-open"
+                    id="map-trigger"
+                    aria-haspopup="dialog"
+                    aria-controls="map-dialog"
+                    aria-expanded="false"
+                  >
+                    Pick center on map
+                  </button>
+                  <p class="center-summary" id="map-center-summary">West Chester, PA · 39.9607, -75.6055</p>
+                </div>
+
+                <p class="center-hint" id="center-sync-hint">39.9607, -75.6055 · Matches West Chester Borough</p>
+              </div>
+            </div>
+
+            <fieldset class="query-checks">
+              <legend class="query-checks__legend">Filters</legend>
+              <label class="query-check">
+                <input type="checkbox" id="filter-roof" checked disabled />
+                <span>roofs ≥ <span id="roof-filter-val">15</span>y</span>
+                <span class="query-check__note">cannot score · <code>built_year</code> NULL</span>
+              </label>
+              <label class="query-check">
+                <input type="checkbox" id="filter-permits" disabled />
+                <span>open county permits</span>
+                <span class="chip chip--unpublished">Unpublished</span>
+              </label>
+              <label class="query-check">
+                <input type="checkbox" id="filter-tenure" checked />
+                <span>ownership ≥ <span id="tenure-filter-val">10</span>y</span>
+              </label>
+            </fieldset>
+
+            <div class="query-form__footer">
+              <button type="button" class="query-run" id="query-run">Run query</button>
+            </div>
+          </form>
+
+          <p class="query-idle" id="query-idle">Run query to load radius matches from published Parquet in this browser.</p>
+
+          <div class="query-output" id="query-output" hidden>
+            <p class="query-output__count" id="query-match-count"></p>
+            <div class="query-output__body" id="query-results"></div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="view-mcp"
+        class="view"
+        role="tabpanel"
+        aria-labelledby="tab-mcp"
+        tabindex="0"
+        hidden
+      >
+        <h1>MCP</h1>
+        <p class="lede" id="mcp-lede">
+          Model Context Protocol is used by AI agents to call tools on a server. This MCP is <code>@elephant-xyz/mcp</code> and has a published IPNS Parquet as source of truth.
+        </p>
+        <h2 class="mcp-catalog-title">Tools your agent can call</h2>
+        <p class="mcp-catalog-note" id="mcp-catalog-note">
+          Any MCP client (including the agent in your IDE) can scope the county with
+          <code id="mcp-county-key">county: "chester"</code><span id="mcp-county-context"> and use the tools listed below.</span>
+        </p>
+        <h2 class="group-title">Find properties</h2>
+        <dl class="tools">
+          <div>
+            <dt><code>queryProperties</code></dt>
+            <dd id="mcp-query-properties">
+              Filter the published Chester property table (owner, sale, coordinates, and the fields that exist). Use this for “which parcels match these conditions?”
+            </dd>
+          </div>
+          <div>
+            <dt><code>findPropertiesInArea</code></dt>
+            <dd>Return parcels whose centroid falls in a box or polygon. This is the radius / map-area job without a map pin UI here.</dd>
+          </div>
+          <div>
+            <dt><code>getOracleProperty</code></dt>
+            <dd>Fetch one parcel’s consolidated record from IPFS by folio, property id, or CID.</dd>
+          </div>
+          <div>
+            <dt><code>listOracleProperties</code></dt>
+            <dd>Page through published parcels when you need a set, not a filter.</dd>
+          </div>
+          <div>
+            <dt><code>sumPropertyValueInArea</code></dt>
+            <dd>Add assessed value inside an area. Coverage still qualifies the answer.</dd>
+          </div>
+          <div>
+            <dt><code>getPropertyQuerySchema</code></dt>
+            <dd>List columns and types on the property query table so you do not guess field names. <code>built_year</code> is listed and NULL.</dd>
+          </div>
+          <div>
+            <dt><code>getPropertySchema</code></dt>
+            <dd>Describe a property class’s fields when exploring the open-data shape.</dd>
+          </div>
+        </dl>
+
+        <h2 class="group-title" id="mcp-permits-title">Permits (Chester: unpublished)</h2>
+        <dl class="tools">
+          <div>
+            <dt><code>queryPermits</code></dt>
+            <dd id="mcp-query-permits">
+              Would filter roofing and other permits. For Chester the permit table is unpublished — this tool cannot return long-open roofing rows yet.
+            </dd>
+          </div>
+          <div>
+            <dt><code>getPropertyPermits</code></dt>
+            <dd>Would list permits for one parcel. Same unpublished limit here.</dd>
+          </div>
+          <div>
+            <dt><code>getPermitCoverage</code></dt>
+            <dd>Would report permit source completeness. Honest answer today: 0 rows, unrouted municipal portals.</dd>
+          </div>
+          <div>
+            <dt><code>getPermitQuerySchema</code></dt>
+            <dd>Would describe permit columns so queries are not guessed. Reserved until Parquet exists.</dd>
+          </div>
+        </dl>
+
+        <h2 class="group-title">Places and contractors</h2>
+        <dl class="tools">
+          <div>
+            <dt><code>queryPlaces</code></dt>
+            <dd>Find Overture businesses near parcels (contractor identity, categories). BBB attaches only where public.</dd>
+          </div>
+          <div>
+            <dt><code>getPlaceQuerySchema</code></dt>
+            <dd>Columns, nulls, and licence notes for the places table.</dd>
+          </div>
+          <div>
+            <dt><code>discoverPlaceColocationCandidates</code></dt>
+            <dd>Which business types tend to sit near each other in this county — for landscape, not a lead list.</dd>
+          </div>
+          <div>
+            <dt><code>analyzePlaceColocation</code></dt>
+            <dd>Evidence for one specific pair of place categories. Not a publish decision.</dd>
+          </div>
+        </dl>
+
+        <h2 class="group-title">Coverage and shape</h2>
+        <dl class="tools">
+          <div>
+            <dt><code>getOracleDatasetInfo</code></dt>
+            <dd id="mcp-dataset-info">
+              County-level metadata and per-source counts so a partial answer is qualified (4/73, skipped Sunbiz, unpublished permits).
+            </dd>
+          </div>
+          <div>
+            <dt><code>listPublishedCounties</code></dt>
+            <dd>Which counties this MCP deployment actually serves. Use <code id="mcp-list-county">chester</code> here.</dd>
+          </div>
+          <div>
+            <dt><code>listClassesByDataGroup</code></dt>
+            <dd>Browse open-data classes when you do not yet know the table name.</dd>
+          </div>
+          <div>
+            <dt><code>listPropertiesByClassName</code></dt>
+            <dd>List fields on a named class.</dd>
+          </div>
+          <div>
+            <dt><code>getVerifiedScriptExamples</code></dt>
+            <dd>Copyable query examples that already respect this county’s schema.</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>
+        Static UX mock covering demo transcript surfaces. Not the hosted explorer. Example query rows are labeled
+        SYNTHETIC. Permits and year-built are not invented.
+      </p>
+    </footer>
+
+    <div
+      class="dialog-root"
+      id="map-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="map-dialog-title"
+      hidden
+    >
+      <div class="dialog__backdrop" data-close-map-dialog></div>
+      <div class="dialog__panel dialog__panel--map">
+        <header class="dialog__head">
+          <h2 id="map-dialog-title">Pick query center</h2>
+          <button type="button" class="dialog__close" aria-label="Close" data-close-map-dialog>×</button>
+        </header>
+        <p class="dialog__map-note" id="map-dialog-note">
+          Click anywhere in Chester County. Published pilot municipalities are marked. Custom points fill latitude and longitude.
+        </p>
+        <div class="map-stage">
+          <svg
+            id="map-svg"
+            class="map-svg"
+            viewBox="0 0 480 320"
+            role="img"
+            aria-label="Chester County schematic map"
+          >
+            <rect class="map-svg__bg" x="8" y="8" width="464" height="304" rx="8" />
+            <text class="map-svg__label" x="24" y="28">Chester County, PA</text>
+            <g id="map-pins"></g>
+            <circle id="map-pin" class="map-svg__pin" r="7" cx="0" cy="0" visibility="hidden" />
+          </svg>
+        </div>
+        <p class="dialog__map-readout" id="map-dialog-readout">39.9607, -75.6055 · West Chester, PA</p>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__secondary" data-close-map-dialog>Cancel</button>
+          <button type="button" class="dialog__primary" id="map-apply">Use this center</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-root" id="county-dialog" role="dialog" aria-modal="true" aria-labelledby="county-dialog-title" hidden>
+      <div class="dialog__backdrop" data-close-dialog></div>
+      <div class="dialog__panel">
+        <header class="dialog__head">
+          <h2 id="county-dialog-title">Switch county</h2>
+          <button type="button" class="dialog__close" aria-label="Close" data-close-dialog>×</button>
+        </header>
+        <label class="dialog__search">
+          <span class="dialog__search-label">Filter counties</span>
+          <input type="search" id="county-filter" placeholder="Name, state, or FIPS" autocomplete="off" />
+        </label>
+        <ul class="county-list" id="county-list" role="listbox" aria-label="Counties"></ul>
+        <p class="dialog__note">
+          Fallback counties are used per source when Chester lacks coverage. Their rows are never merged into Chester IPNS.
+        </p>
+      </div>
+    </div>
+
+    <script>
+      const MUNI_CATALOG = {
+        chester: [
+          {
+            name: "West Chester Borough",
+            label: "West Chester, PA",
+            lat: 39.9607,
+            lng: -75.6055,
+            published: true,
+          },
+          {
+            name: "Coatesville City",
+            label: "Coatesville, PA",
+            lat: 39.9832,
+            lng: -75.8238,
+            published: true,
+          },
+          {
+            name: "Malvern Borough",
+            label: "Malvern, PA",
+            lat: 39.0368,
+            lng: -75.5138,
+            published: true,
+          },
+          {
+            name: "Kennett Square Borough",
+            label: "Kennett Square, PA",
+            lat: 39.8468,
+            lng: -75.7116,
+            published: true,
+          },
+        ],
+        montgomery: [
+          {
+            name: "Norristown",
+            label: "Norristown, PA",
+            lat: 40.1215,
+            lng: -75.3399,
+            published: false,
+          },
+        ],
+        delaware: [
+          {
+            name: "Media",
+            label: "Media, PA",
+            lat: 39.9168,
+            lng: -75.3877,
+            published: false,
+          },
+        ],
+        bucks: [
+          {
+            name: "Doylestown",
+            label: "Doylestown, PA",
+            lat: 40.3101,
+            lng: -75.1299,
+            published: false,
+          },
+        ],
+      };
+
+      const MAP_BBOX = {
+        chester: { minLat: 39.72, maxLat: 40.25, minLng: -76.12, maxLng: -75.38 },
+        montgomery: { minLat: 40.02, maxLat: 40.45, minLng: -75.72, maxLng: -75.05 },
+        delaware: { minLat: 39.82, maxLat: 40.08, minLng: -75.55, maxLng: -75.25 },
+        bucks: { minLat: 40.15, maxLat: 40.58, minLng: -75.35, maxLng: -74.85 },
+      };
+
+      const MAP_PAD = { left: 24, top: 40, width: 432, height: 248 };
+
+      const COUNTIES = {
+        chester: {
+          slug: "chester",
+          label: "Chester County, PA · FIPS 42029",
+          stats: [
+            { label: "Folios", value: "10,532" },
+            { label: "Municipalities", value: "4 of 73" },
+            { label: "Ingest windows", value: "3" },
+            { label: "Compute", value: "Idle · Neon paused" },
+          ],
+          role: "primary",
+          runs: [
+            {
+              runId: "pilot-2026-08-21",
+              windowKind: "pilot",
+              finishedAt: "2026-08-21T15:30:00.000Z",
+              appraisalNew: 7829,
+              limitations:
+                "West Chester + Coatesville pilot; built_year NULL; permits unrouted",
+            },
+            {
+              runId: "malvern-2026-08-21",
+              windowKind: "incremental",
+              finishedAt: "2026-08-21T17:00:00.000Z",
+              appraisalNew: 958,
+              limitations: "Malvern Borough; county total 8,787; built_year NULL",
+            },
+            {
+              runId: "kennett-square-2026-08-21",
+              windowKind: "incremental",
+              finishedAt: "2026-08-21T20:58:00.000Z",
+              appraisalNew: 1745,
+              limitations:
+                "Kennett Square; county total 10,532; geo-index republished; permits still unrouted",
+            },
+          ],
+          runHistoryNote: null,
+          ingestLede:
+            "Published Chester records, with named limits. This is not the full county. Queries run in this browser from public files. Oracle’s database is paused.",
+          geoText:
+            "West Chester Borough, Coatesville City, Malvern Borough, Kennett Square Borough · 4/73. Fallbacks Montgomery → Delaware → Bucks are per source and never merged into Chester.",
+          ingestRows: [
+            {
+              source: "Appraisal / parcels",
+              county: "Chester",
+              status: "published",
+              rows: "10,532",
+              limit: "built_year NULL by design",
+              limitKind: "null",
+            },
+            {
+              source: "Coordinates",
+              county: "Chester",
+              status: "published",
+              rows: "10,532",
+              limit: "Required for radius queries",
+            },
+            {
+              source: "Ownership",
+              county: "Chester",
+              status: "published",
+              rows: "10,532",
+              limit: "—",
+            },
+            {
+              source: "Contractor",
+              county: "Chester",
+              status: "published",
+              rows: "When present",
+              limit: "BBB only where public",
+            },
+            {
+              source: "Business / places",
+              county: "Chester",
+              status: "published",
+              rows: "Overture",
+              limit: "—",
+            },
+            {
+              source: "Roofing permits",
+              county: "—",
+              status: "unpublished",
+              rows: "0",
+              limit: "Municipal portals unrouted; no permit Parquet",
+            },
+            {
+              source: "Sunbiz",
+              county: "—",
+              status: "skipped",
+              rows: "0",
+              limit: "Pennsylvania has no Sunbiz (state ≠ FL)",
+            },
+          ],
+          artifacts: [
+            {
+              href: "https://ipfs.filebase.io/ipns/k51qzi5uqu5dj0c05c9wfurmcc8k2u9ab2g5huvu99uzc8j9knko565skvphk1",
+              name: "oracle-query-table-chester",
+              status: "published",
+            },
+            {
+              href: "https://ipfs.filebase.io/ipns/k51qzi5uqu5di450jpo3vm2zmr0mz0klsws7yak2fvkrgs6csyu9hra0dv41pa",
+              name: "oracle-dataset-coverage-chester",
+              status: "published",
+            },
+            {
+              href: "https://ipfs.filebase.io/ipns/k51qzi5uqu5dhavub18szdce2527khmvh5zs5vxa5qqhbwbq32dii2zbmiru7u",
+              name: "oracle-run-history-chester",
+              status: "published",
+            },
+            {
+              href: "https://ipfs.filebase.io/ipns/k51qzi5uqu5dkufqw7vyai70ir7cj5fi1lrr8tmim2411p8hajjumot9qwnb98",
+              name: "oracle-open-data-chester",
+              status: "published",
+            },
+            {
+              href: "https://ipfs.filebase.io/ipns/k51qzi5uqu5dieb81sxl1wzmkv87rd86xyc25c4ndrm3kt31f5ylu4u2893ju5",
+              name: "oracle-geo-index-chester",
+              status: "published",
+            },
+            { name: "oracle-permit-table-chester", status: "unpublished", dead: true },
+          ],
+          queryCenter: { label: "West Chester, PA", lat: 39.9607, lng: -75.6055 },
+          queryLede:
+            "Defaults match the demo: West Chester, PA, 5 miles, roofs older than 15 years, ownership longer than 10 years. A 5-mile West Chester radius does not include Coatesville.",
+          queryResults: "chester",
+          mcpPermitsTitle: "Permits (Chester: unpublished)",
+          mcpQueryPermits:
+            "Would filter roofing and other permits. For Chester the permit table is unpublished — this tool cannot return long-open roofing rows yet.",
+          mcpDatasetInfo:
+            "County-level metadata and per-source counts so a partial answer is qualified (4/73, skipped Sunbiz, unpublished permits).",
+        },
+        montgomery: {
+          slug: "montgomery",
+          label: "Montgomery County, PA · FIPS 42091",
+          stats: [
+            { label: "Role", value: "Per-source fallback" },
+            { label: "IPNS", value: "Not merged into Chester" },
+            { label: "Compute", value: "Idle · Neon paused" },
+          ],
+          role: "fallback",
+          runs: null,
+          runHistoryNote:
+            "No separate ingest windows in this mock; fallbacks are per-source only.",
+          ingestLede:
+            "Montgomery is a named Pennsylvania fallback when a Chester source is missing. This mock does not claim a separate Montgomery ingest window or folio count.",
+          geoText:
+            "Used per source when Chester appraisal or coordinates are unavailable. Rows stay on Montgomery IPNS — never blended into Chester artifacts.",
+          ingestRows: [
+            {
+              source: "Appraisal / parcels",
+              county: "Montgomery",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "Only when Chester source missing",
+            },
+            {
+              source: "Coordinates",
+              county: "Montgomery",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "Radius queries use published coordinates only",
+            },
+            {
+              source: "Ownership",
+              county: "Montgomery",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "—",
+            },
+            {
+              source: "Contractor",
+              county: "Montgomery",
+              status: "published",
+              rows: "When present",
+              limit: "BBB only where public",
+            },
+            {
+              source: "Business / places",
+              county: "Montgomery",
+              status: "published",
+              rows: "Overture",
+              limit: "—",
+            },
+            {
+              source: "Roofing permits",
+              county: "—",
+              status: "unpublished",
+              rows: "0",
+              limit: "Same unrouted municipal limit as Chester",
+            },
+            {
+              source: "Sunbiz",
+              county: "—",
+              status: "skipped",
+              rows: "0",
+              limit: "Pennsylvania has no Sunbiz (state ≠ FL)",
+            },
+          ],
+          artifacts: [
+            { name: "oracle-query-table-montgomery", status: "unpublished", dead: true },
+            { name: "oracle-dataset-coverage-montgomery", status: "unpublished", dead: true },
+            { dead: true, name: "Fallback rows only — no dedicated explorer ingest in this mock" },
+          ],
+          queryCenter: { label: "Norristown, PA", lat: 40.1215, lng: -75.3399 },
+          queryLede:
+            "Montgomery is not the demo county. Switch back to Chester for the scored West Chester radius walk. Fallback parcels are not wired in this static mock.",
+          queryResults: "fallback",
+          mcpPermitsTitle: "Permits (Montgomery: unpublished)",
+          mcpQueryPermits:
+            "Same municipal portal limit as Chester. Montgomery permit Parquet is not published in this deployment.",
+          mcpDatasetInfo:
+            "Fallback county metadata only. Use getOracleDatasetInfo with county montgomery when a Chester source is missing — not as a substitute Chester answer.",
+        },
+        delaware: {
+          slug: "delaware",
+          label: "Delaware County, PA · FIPS 42045",
+          stats: [
+            { label: "Role", value: "Per-source fallback" },
+            { label: "Order", value: "2nd in fallback chain" },
+            { label: "Compute", value: "Idle · Neon paused" },
+          ],
+          role: "fallback",
+          runs: null,
+          runHistoryNote:
+            "No separate ingest windows in this mock; fallbacks are per-source only.",
+          ingestLede:
+            "Delaware is the second Pennsylvania fallback in the documented order. No separate Delaware ingest stats are claimed here.",
+          geoText:
+            "Montgomery → Delaware → Bucks is the locked fallback chain. Delaware rows never replace Chester in the explorer’s primary tables.",
+          ingestRows: [
+            {
+              source: "Appraisal / parcels",
+              county: "Delaware",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "After Montgomery in fallback order",
+            },
+            {
+              source: "Coordinates",
+              county: "Delaware",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "Published coordinates only",
+            },
+            {
+              source: "Ownership",
+              county: "Delaware",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "—",
+            },
+            {
+              source: "Contractor",
+              county: "Delaware",
+              status: "published",
+              rows: "When present",
+              limit: "BBB only where public",
+            },
+            {
+              source: "Business / places",
+              county: "Delaware",
+              status: "published",
+              rows: "Overture",
+              limit: "—",
+            },
+            {
+              source: "Roofing permits",
+              county: "—",
+              status: "unpublished",
+              rows: "0",
+              limit: "Municipal portals unrouted",
+            },
+            {
+              source: "Sunbiz",
+              county: "—",
+              status: "skipped",
+              rows: "0",
+              limit: "Pennsylvania has no Sunbiz (state ≠ FL)",
+            },
+          ],
+          artifacts: [
+            { name: "oracle-query-table-delaware", status: "unpublished", dead: true },
+            { dead: true, name: "Fallback rows only — no dedicated explorer ingest in this mock" },
+          ],
+          queryCenter: { label: "Media, PA", lat: 39.9168, lng: -75.3877 },
+          queryLede:
+            "Delaware is a fallback county, not the demo transcript county. Chester remains the evaluator path for roofing questions.",
+          queryResults: "fallback",
+          mcpPermitsTitle: "Permits (Delaware: unpublished)",
+          mcpQueryPermits: "Permit tools stay unavailable until a municipal adapter publishes Parquet.",
+          mcpDatasetInfo:
+            "Second fallback in the chain. Partial metadata may qualify a missing Chester field — not a full county substitute.",
+        },
+        bucks: {
+          slug: "bucks",
+          label: "Bucks County, PA · FIPS 42017",
+          stats: [
+            { label: "Role", value: "Per-source fallback" },
+            { label: "Order", value: "3rd in fallback chain" },
+            { label: "Compute", value: "Idle · Neon paused" },
+          ],
+          role: "fallback",
+          runs: null,
+          runHistoryNote:
+            "No separate ingest windows in this mock; fallbacks are per-source only.",
+          ingestLede:
+            "Bucks is the third Pennsylvania fallback county. This mock lists it for scope switching, not as a second primary ingest.",
+          geoText:
+            "Bucks is last in Montgomery → Delaware → Bucks. Use only when earlier fallbacks and Chester both lack the source.",
+          ingestRows: [
+            {
+              source: "Appraisal / parcels",
+              county: "Bucks",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "Last in fallback order",
+            },
+            {
+              source: "Coordinates",
+              county: "Bucks",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "Published coordinates only",
+            },
+            {
+              source: "Ownership",
+              county: "Bucks",
+              status: "published",
+              rows: "Per-source fallback",
+              limit: "—",
+            },
+            {
+              source: "Contractor",
+              county: "Bucks",
+              status: "published",
+              rows: "When present",
+              limit: "BBB only where public",
+            },
+            {
+              source: "Business / places",
+              county: "Bucks",
+              status: "published",
+              rows: "Overture",
+              limit: "—",
+            },
+            {
+              source: "Roofing permits",
+              county: "—",
+              status: "unpublished",
+              rows: "0",
+              limit: "Municipal portals unrouted",
+            },
+            {
+              source: "Sunbiz",
+              county: "—",
+              status: "skipped",
+              rows: "0",
+              limit: "Pennsylvania has no Sunbiz (state ≠ FL)",
+            },
+          ],
+          artifacts: [
+            { name: "oracle-query-table-bucks", status: "unpublished", dead: true },
+            { dead: true, name: "Fallback rows only — no dedicated explorer ingest in this mock" },
+          ],
+          queryCenter: { label: "Doylestown, PA", lat: 40.3101, lng: -75.1299 },
+          queryLede:
+            "Bucks is listed for county switching honesty. Demo defaults and SYNTHETIC rows remain on Chester.",
+          queryResults: "fallback",
+          mcpPermitsTitle: "Permits (Bucks: unpublished)",
+          mcpQueryPermits: "Permit Parquet is not published for Bucks in this deployment.",
+          mcpDatasetInfo:
+            "Third fallback county. listPublishedCounties may include bucks when MCP serves fallback keys.",
+        },
+      };
+
+      const STATUS_LABEL = {
+        published: "Published",
+        unpublished: "Unpublished",
+        skipped: "Skipped",
+        fallback: "Fallback",
+      };
+
+      const chip = (status, text) => {
+        const label = text ?? STATUS_LABEL[status] ?? status;
+        return `<span class="chip chip--${status}">${label}</span>`;
+      };
+
+      const renderIngestRows = (rows) =>
+        rows
+          .map((row) => {
+            const limit =
+              row.limitKind === "null"
+                ? `<span class="chip chip--null">${row.limit}</span>`
+                : row.limit;
+            return `<tr>
+              <td data-label="Source">${row.source}</td>
+              <td data-label="County">${row.county}</td>
+              <td data-label="Status">${chip(row.status)}</td>
+              <td data-label="Folios / rows">${row.rows}</td>
+              <td data-label="Limitation">${limit}</td>
+            </tr>`;
+          })
+          .join("");
+
+      const renderIngestStats = (stats) =>
+        stats
+          .map(
+            (item) => `<article class="ingest-stat-card" role="listitem">
+              <p class="ingest-stat-card__label">${item.label}</p>
+              <p class="ingest-stat-card__value">${item.value}</p>
+            </article>`,
+          )
+          .join("");
+
+      const formatRunDate = (iso) => {
+        const d = new Date(iso);
+        return (
+          d.toLocaleString("en-US", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "UTC",
+          }) + " UTC"
+        );
+      };
+
+      const renderRunHistoryRows = (runs) =>
+        runs
+          .map(
+            (run) => `<tr>
+              <td data-label="Run">${run.runId}</td>
+              <td data-label="Kind">${run.windowKind}</td>
+              <td data-label="Finished">${formatRunDate(run.finishedAt)}</td>
+              <td data-label="Delta (appraisal)">+${run.appraisalNew.toLocaleString()}</td>
+              <td data-label="Limits">${run.limitations}</td>
+            </tr>`,
+          )
+          .join("");
+
+      const renderArtifacts = (artifacts) =>
+        artifacts
+          .map((item) => {
+            const status = item.status ? chip(item.status) : "";
+            const label = item.dead
+              ? `<span class="dead">${item.name}</span>`
+              : `<a href="${item.href}">${item.name}</a>`;
+            return `<li>${label}${status ? ` ${status}` : ""}</li>`;
+          })
+          .join("");
+
+      const chesterQueryHtml = `
+        <div class="table-wrap query-results-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Property / coords</th>
+                <th scope="col">Roof age</th>
+                <th scope="col">Permits</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="prop-cell" data-label="Property / coords">
+                  <strong>12 N High St, West Chester</strong>
+                  <span class="prop-cell__meta">1-01-0123 · 0.4 mi · 39.9607, -75.6055</span>
+                  <span class="prop-cell__provenance">appraisal · Chester IPNS query table</span>
+                </td>
+                <td data-label="Roof age">Not scored · <code>built_year</code> NULL</td>
+                <td data-label="Permits"><span class="chip chip--unpublished">Unpublished</span></td>
+              </tr>
+              <tr>
+                <td class="prop-cell" data-label="Property / coords">
+                  <strong>40 E Gay St, West Chester</strong>
+                  <span class="prop-cell__meta">1-01-0440 · 0.6 mi · 39.9612, -75.6048</span>
+                  <span class="prop-cell__provenance">appraisal · Chester IPNS query table</span>
+                </td>
+                <td data-label="Roof age">Not scored · <code>built_year</code> NULL</td>
+                <td data-label="Permits"><span class="chip chip--unpublished">Unpublished</span></td>
+              </tr>
+              <tr>
+                <td class="prop-cell" data-label="Property / coords">
+                  <strong>201 S Church St, West Chester</strong>
+                  <span class="prop-cell__meta">1-02-0088 · 0.9 mi · 39.9598, -75.6039</span>
+                  <span class="prop-cell__provenance">appraisal · Chester IPNS query table</span>
+                </td>
+                <td data-label="Roof age">Not scored · <code>built_year</code> NULL</td>
+                <td data-label="Permits"><span class="chip chip--unpublished">Unpublished</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="query-output__note">
+          Radius matches use published coordinates. Roof-age threshold cannot be applied.
+          <span class="tag">SYNTHETIC rows</span>
+        </p>
+        <p class="query-output__next">What to score next → MCP tab for agent readiness and tool catalogue.</p>`;
+
+      const fallbackQueryHtml = `
+        <div class="result">
+          <h2>Demo query not scoped to this county</h2>
+          <p>
+            This county is a per-source fallback in the Pennsylvania chain, not the Chester demo transcript.
+            Switch to Chester County for the scored West Chester radius walk and SYNTHETIC example rows.
+          </p>
+          <p class="sub"><span class="chip chip--fallback">Fallback</span> Montgomery → Delaware → Bucks never replaces Chester in the primary explorer tables.</p>
+        </div>`;
+
+      let activeCounty = "chester";
+      let activeView = "ingest";
+
+      const countyLabel = document.getElementById("county-label");
+      const ingestStats = document.getElementById("ingest-stats");
+      const runHistoryTableWrap = document.getElementById("run-history-table-wrap");
+      const runHistoryRows = document.getElementById("run-history-rows");
+      const runHistoryNote = document.getElementById("run-history-note");
+      const artifactList = document.getElementById("artifact-list");
+      const blockedBeats = document.getElementById("blocked-beats");
+      const blockedBeatsList = document.getElementById("blocked-beats-list");
+      const blockedBeatsScore = document.getElementById("blocked-beats-score");
+      const ingestLede = document.getElementById("ingest-lede");
+      const ingestRows = document.getElementById("ingest-rows");
+      const geoText = document.getElementById("geo-text");
+      const queryLede = document.getElementById("query-lede");
+      const queryCenter = document.getElementById("query-center");
+      const queryLat = document.getElementById("query-lat");
+      const queryLng = document.getElementById("query-lng");
+      const muniSuggestions = document.getElementById("muni-suggestions");
+      const centerSyncHint = document.getElementById("center-sync-hint");
+      const mapCenterSummary = document.getElementById("map-center-summary");
+      const mapTrigger = document.getElementById("map-trigger");
+      const mapDialog = document.getElementById("map-dialog");
+      const mapSvg = document.getElementById("map-svg");
+      const mapPins = document.getElementById("map-pins");
+      const mapPin = document.getElementById("map-pin");
+      const mapDialogNote = document.getElementById("map-dialog-note");
+      const mapDialogReadout = document.getElementById("map-dialog-readout");
+      const mapApply = document.getElementById("map-apply");
+
+      let centerState = { label: "West Chester, PA", lat: 39.9607, lng: -75.6055 };
+      let mapDraft = { ...centerState };
+      let mapDialogReturnFocus = null;
+
+      const formatCoord = (n) => Number(n).toFixed(4);
+
+      const latLngToSvg = (lat, lng, slug) => {
+        const bbox = MAP_BBOX[slug];
+        const x =
+          MAP_PAD.left +
+          ((lng - bbox.minLng) / (bbox.maxLng - bbox.minLng)) * MAP_PAD.width;
+        const y =
+          MAP_PAD.top +
+          ((bbox.maxLat - lat) / (bbox.maxLat - bbox.minLat)) * MAP_PAD.height;
+        return { x, y };
+      };
+
+      const svgToLatLng = (x, y, slug) => {
+        const bbox = MAP_BBOX[slug];
+        const lng =
+          bbox.minLng + ((x - MAP_PAD.left) / MAP_PAD.width) * (bbox.maxLng - bbox.minLng);
+        const lat =
+          bbox.maxLat - ((y - MAP_PAD.top) / MAP_PAD.height) * (bbox.maxLat - bbox.minLat);
+        return { lat, lng };
+      };
+
+      const getMunis = () => MUNI_CATALOG[activeCounty] ?? [];
+
+      const matchMuni = (lat, lng) => {
+        const munis = getMunis();
+        for (const muni of munis) {
+          if (Math.abs(muni.lat - lat) < 0.015 && Math.abs(muni.lng - lng) < 0.015) return muni;
+        }
+        return null;
+      };
+
+      const centerLabelFor = (lat, lng, label) => {
+        const muni = matchMuni(lat, lng);
+        if (muni) return muni.label;
+        if (label && !matchMuni(label.lat ?? lat, label.lng ?? lng)) return label;
+        return `Custom point (${formatCoord(lat)}, ${formatCoord(lng)})`;
+      };
+
+      const muniHintFor = (lat, lng) => {
+        const muni = matchMuni(lat, lng);
+        if (muni) return `Matches ${muni.name}`;
+        return "Custom coordinates — not a published municipality centroid";
+      };
+
+      const setQueryCenter = (point, { syncMapDraft = true } = {}) => {
+        const lat = Number(point.lat);
+        const lng = Number(point.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        const label =
+          point.label ??
+          (matchMuni(lat, lng)?.label ?? `Custom point (${formatCoord(lat)}, ${formatCoord(lng)})`);
+        centerState = { label, lat, lng };
+        queryCenter.value = label;
+        queryLat.value = formatCoord(lat);
+        queryLng.value = formatCoord(lng);
+        const matchText = muniHintFor(lat, lng);
+        centerSyncHint.textContent = `${formatCoord(lat)}, ${formatCoord(lng)} · ${matchText}`;
+        mapCenterSummary.textContent = `${label} · ${formatCoord(lat)}, ${formatCoord(lng)}`;
+        if (syncMapDraft) mapDraft = { ...centerState };
+        updateMapPin(centerState.lat, centerState.lng);
+        hideMuniSuggestions();
+      };
+
+      const renderMuniSuggestions = (query) => {
+        const needle = query.trim().toLowerCase();
+        const munis = getMunis().filter((muni) => {
+          if (!needle) return true;
+          const haystack = `${muni.name} ${muni.label}`.toLowerCase();
+          return haystack.includes(needle);
+        });
+        if (!munis.length) {
+          muniSuggestions.hidden = true;
+          queryCenter.setAttribute("aria-expanded", "false");
+          muniSuggestions.innerHTML = "";
+          return;
+        }
+        muniSuggestions.innerHTML = munis
+          .map(
+            (muni) =>
+              `<li role="option" data-label="${muni.label}" data-lat="${muni.lat}" data-lng="${muni.lng}">
+                <span class="typeahead__name">${muni.label}</span>
+                <span class="typeahead__meta">${muni.name}${muni.published ? "" : " · fallback"}</span>
+              </li>`,
+          )
+          .join("");
+        muniSuggestions.hidden = false;
+        queryCenter.setAttribute("aria-expanded", "true");
+      };
+
+      const hideMuniSuggestions = () => {
+        muniSuggestions.hidden = true;
+        queryCenter.setAttribute("aria-expanded", "false");
+      };
+
+      const renderMapPins = () => {
+        const munis = getMunis();
+        mapPins.innerHTML = munis
+          .map((muni) => {
+            const { x, y } = latLngToSvg(muni.lat, muni.lng, activeCounty);
+            return `<g class="map-svg__muni" data-label="${muni.label}" data-lat="${muni.lat}" data-lng="${muni.lng}" tabindex="0" role="button" aria-label="${muni.label}">
+              <circle class="map-svg__muni-dot" cx="${x}" cy="${y}" r="5" />
+              <text class="map-svg__muni-label" x="${x + 8}" y="${y + 4}">${muni.label.split(",")[0]}</text>
+            </g>`;
+          })
+          .join("");
+      };
+
+      const updateMapPin = (lat, lng) => {
+        const { x, y } = latLngToSvg(lat, lng, activeCounty);
+        mapPin.setAttribute("cx", String(x));
+        mapPin.setAttribute("cy", String(y));
+        mapPin.setAttribute("visibility", "visible");
+      };
+
+      const updateMapReadout = (point) => {
+        const label = centerLabelFor(point.lat, point.lng, point.label);
+        mapDialogReadout.textContent = `${formatCoord(point.lat)}, ${formatCoord(point.lng)} · ${label}`;
+      };
+
+      const openMapDialog = () => {
+        mapDialogReturnFocus = mapTrigger;
+        mapDraft = { ...centerState };
+        mapDialogNote.textContent = `Click anywhere in ${COUNTIES[activeCounty].label.split(" ·")[0]}. Published pilot municipalities are marked when ingested. Custom points fill latitude and longitude.`;
+        renderMapPins();
+        updateMapPin(mapDraft.lat, mapDraft.lng);
+        updateMapReadout(mapDraft);
+        mapDialog.hidden = false;
+        mapTrigger.setAttribute("aria-expanded", "true");
+      };
+
+      const closeMapDialog = () => {
+        mapDialog.hidden = true;
+        mapTrigger.setAttribute("aria-expanded", "false");
+        if (mapDialogReturnFocus) mapDialogReturnFocus.focus();
+      };
+
+      const applyMapDraft = () => {
+        setQueryCenter(mapDraft);
+        closeMapDialog();
+      };
+
+      const queryResults = document.getElementById("query-results");
+      const queryOutput = document.getElementById("query-output");
+      const queryIdle = document.getElementById("query-idle");
+      const queryWorkspace = document.querySelector(".query-workspace");
+      const queryMatchCount = document.getElementById("query-match-count");
+      const queryRunBtn = document.getElementById("query-run");
+      const queryRadius = document.getElementById("query-radius");
+      const roofFilterVal = document.getElementById("roof-filter-val");
+      const tenureFilterVal = document.getElementById("tenure-filter-val");
+      const mcpCountyKey = document.getElementById("mcp-county-key");
+      const mcpCountyContext = document.getElementById("mcp-county-context");
+      const mcpListCounty = document.getElementById("mcp-list-county");
+      const mcpQueryProperties = document.getElementById("mcp-query-properties");
+      const mcpPermitsTitle = document.getElementById("mcp-permits-title");
+      const mcpQueryPermits = document.getElementById("mcp-query-permits");
+      const mcpDatasetInfo = document.getElementById("mcp-dataset-info");
+
+      const resetQueryOutput = () => {
+        queryIdle.hidden = false;
+        queryOutput.hidden = true;
+        queryResults.innerHTML = "";
+        queryMatchCount.textContent = "";
+        if (queryWorkspace) queryWorkspace.classList.remove("has-results");
+      };
+
+      const runQuery = () => {
+        const county = COUNTIES[activeCounty];
+        queryIdle.hidden = true;
+        queryOutput.hidden = false;
+        if (queryWorkspace) queryWorkspace.classList.add("has-results");
+        if (county.queryResults === "chester") {
+          queryMatchCount.textContent = "3 matches (showing 3)";
+          queryResults.innerHTML = chesterQueryHtml;
+        } else {
+          queryMatchCount.textContent = "0 matches";
+          queryResults.innerHTML = fallbackQueryHtml;
+        }
+        queryOutput.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
+
+      queryRunBtn.addEventListener("click", runQuery);
+
+      const updateBlockedBeats = (county) => {
+        if (county.role === "primary") {
+          blockedBeats.hidden = false;
+          blockedBeatsList.innerHTML = `
+            <dt>Roof age (≥15y)</dt>
+            <dd>
+              Filter checked but unscorable — <code>built_year</code> is NULL upstream. Chester GIS has no usable
+              year-built. Roof age would use last roofing permit <code>completion_date</code> / close date when permit
+              Parquet publishes. Score radius and ownership tenure instead.
+            </dd>
+            <dt>Open permits / contractor · BBB</dt>
+            <dd>
+              Unpublished — municipal portals unrouted; 0 permit Parquet rows. Do not invent long-open roofing permits,
+              contractor names, or BBB scores.
+            </dd>`;
+          blockedBeatsScore.textContent =
+            "Still scorable here: radius matches, ownership ≥10y, idle DuckDB-wasm · IPNS path, MCP tools that do not need permits.";
+        } else {
+          blockedBeats.hidden = false;
+          blockedBeatsList.innerHTML = `
+            <dt>Demo county</dt>
+            <dd>
+              ${county.label.split(" ·")[0]} is a per-source fallback, not the Chester demo transcript county.
+              Switch to Chester for the scored West Chester radius walk.
+            </dd>`;
+          blockedBeatsScore.textContent =
+            "Fallback rows never replace Chester in the primary explorer tables.";
+        }
+      };
+
+      const tabs = [...document.querySelectorAll(".sections [role='tab']")];
+      const views = [...document.querySelectorAll(".view[role='tabpanel']")];
+
+      const applyCounty = (slug) => {
+        const county = COUNTIES[slug];
+        if (!county) return;
+        activeCounty = slug;
+        document.title = `Oracle pipeline explorer · ${county.label.split(" ·")[0]}`;
+        countyLabel.textContent = county.label;
+        ingestStats.innerHTML = renderIngestStats(county.stats);
+        ingestLede.textContent = county.ingestLede;
+        if (county.runs && county.runs.length) {
+          runHistoryTableWrap.hidden = false;
+          runHistoryNote.hidden = true;
+          runHistoryRows.innerHTML = renderRunHistoryRows(county.runs);
+        } else {
+          runHistoryTableWrap.hidden = true;
+          runHistoryNote.hidden = false;
+          runHistoryNote.textContent =
+            county.runHistoryNote ?? "No run history for this county.";
+          runHistoryRows.innerHTML = "";
+        }
+        ingestRows.innerHTML = renderIngestRows(county.ingestRows);
+        artifactList.innerHTML = renderArtifacts(county.artifacts);
+        geoText.textContent = county.geoText;
+        queryLede.textContent = county.queryLede;
+        setQueryCenter(county.queryCenter);
+        resetQueryOutput();
+        updateBlockedBeats(county);
+        mcpListCounty.textContent = county.slug;
+        mcpPermitsTitle.textContent = county.mcpPermitsTitle;
+        mcpQueryPermits.textContent = county.mcpQueryPermits;
+        mcpDatasetInfo.textContent = county.mcpDatasetInfo;
+        mcpQueryProperties.textContent =
+          county.role === "primary"
+            ? "Filter the published Chester property table (owner, sale, coordinates, and the fields that exist). Use this for “which parcels match these conditions?”"
+            : `Filter the published ${county.label.split(" ·")[0]} fallback table when MCP routes a missing Chester source here. Not a Chester substitute answer.`;
+        mcpCountyKey.textContent = `county: "${county.slug}"`;
+        mcpCountyContext.textContent =
+          county.role === "primary"
+            ? ` for ${county.label.split(" ·")[0]} ingest.`
+            : " when MCP routes a missing Chester source here. Not a substitute Chester answer.";
+
+        for (const option of document.querySelectorAll(".county-list__option")) {
+          const selected = option.dataset.slug === slug;
+          option.classList.toggle("county-list__option--current", selected);
+          option.setAttribute("aria-selected", selected ? "true" : "false");
+        }
+      };
+
+      const showView = (viewId) => {
+        activeView = viewId;
+        for (const tab of tabs) {
+          const selected = tab.dataset.view === viewId;
+          tab.setAttribute("aria-selected", selected ? "true" : "false");
+          tab.tabIndex = selected ? 0 : -1;
+        }
+        for (const panel of views) {
+          const match = panel.id === `view-${viewId}`;
+          panel.hidden = !match;
+          panel.classList.toggle("view--active", match);
+        }
+        const skip = document.querySelector(".skip");
+        if (skip) skip.setAttribute("href", `#view-${viewId}`);
+        if (history.replaceState) {
+          history.replaceState(null, "", `#${viewId}`);
+        } else {
+          location.hash = viewId;
+        }
+      };
+
+      const countyList = document.getElementById("county-list");
+      countyList.innerHTML = Object.values(COUNTIES)
+        .map((county) => {
+          const roleChip =
+            county.role === "primary"
+              ? chip("published", "Primary")
+              : chip("fallback", "Fallback");
+          return `<li>
+            <button
+              type="button"
+              class="county-list__option"
+              role="option"
+              data-slug="${county.slug}"
+              aria-selected="${county.slug === activeCounty ? "true" : "false"}"
+            >
+              <span class="county-list__name">${county.label}</span>
+              ${roleChip}
+            </button>
+          </li>`;
+        })
+        .join("");
+
+      countyList.addEventListener("click", (event) => {
+        const option = event.target.closest(".county-list__option");
+        if (!option) return;
+        applyCounty(option.dataset.slug);
+        closeDialog();
+      });
+
+      const dialog = document.getElementById("county-dialog");
+      const countyTrigger = document.getElementById("county-trigger");
+      const countyFilter = document.getElementById("county-filter");
+      let dialogReturnFocus = null;
+
+      const openDialog = () => {
+        dialogReturnFocus = countyTrigger;
+        dialog.hidden = false;
+        countyTrigger.setAttribute("aria-expanded", "true");
+        countyFilter.value = "";
+        filterCounties("");
+        requestAnimationFrame(() => countyFilter.focus());
+      };
+
+      const closeDialog = () => {
+        dialog.hidden = true;
+        countyTrigger.setAttribute("aria-expanded", "false");
+        filterCounties("");
+        if (dialogReturnFocus) dialogReturnFocus.focus();
+      };
+
+      const filterCounties = (query) => {
+        const needle = query.trim().toLowerCase();
+        for (const option of countyList.querySelectorAll(".county-list__option")) {
+          const county = COUNTIES[option.dataset.slug];
+          const haystack = `${county.label} ${county.slug} ${county.role}`.toLowerCase();
+          const item = option.closest("li");
+          item.hidden = needle.length > 0 && !haystack.includes(needle);
+        }
+      };
+
+      countyTrigger.addEventListener("click", () => {
+        if (dialog.hidden) openDialog();
+        else closeDialog();
+      });
+
+      countyFilter.addEventListener("input", () => filterCounties(countyFilter.value));
+
+      dialog.addEventListener("click", (event) => {
+        if (event.target.matches("[data-close-dialog]")) closeDialog();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (!mapDialog.hidden) {
+            event.preventDefault();
+            closeMapDialog();
+            return;
+          }
+          if (!dialog.hidden) {
+            event.preventDefault();
+            closeDialog();
+          }
+        }
+      });
+
+      queryCenter.addEventListener("focus", () => renderMuniSuggestions(queryCenter.value));
+      queryCenter.addEventListener("input", () => {
+        renderMuniSuggestions(queryCenter.value);
+        const munis = getMunis();
+        const exact = munis.find((m) => m.label.toLowerCase() === queryCenter.value.trim().toLowerCase());
+        if (exact) setQueryCenter(exact);
+      });
+
+      muniSuggestions.addEventListener("mousedown", (event) => {
+        const option = event.target.closest("[role='option']");
+        if (!option) return;
+        event.preventDefault();
+        setQueryCenter({
+          label: option.dataset.label,
+          lat: Number(option.dataset.lat),
+          lng: Number(option.dataset.lng),
+        });
+      });
+
+      queryCenter.addEventListener("blur", () => {
+        window.setTimeout(hideMuniSuggestions, 120);
+      });
+
+      const applyCoordInputs = () => {
+        const lat = Number(queryLat.value);
+        const lng = Number(queryLng.value);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        setQueryCenter({ lat, lng });
+      };
+
+      queryLat.addEventListener("change", applyCoordInputs);
+      queryLng.addEventListener("change", applyCoordInputs);
+
+      mapTrigger.addEventListener("click", openMapDialog);
+      mapApply.addEventListener("click", applyMapDraft);
+
+      mapDialog.addEventListener("click", (event) => {
+        if (event.target.matches("[data-close-map-dialog]")) closeMapDialog();
+      });
+
+      mapSvg.addEventListener("click", (event) => {
+        const pt = mapSvg.createSVGPoint();
+        pt.x = event.clientX;
+        pt.y = event.clientY;
+        const local = pt.matrixTransform(mapSvg.getScreenCTM().inverse());
+        const { lat, lng } = svgToLatLng(local.x, local.y, activeCounty);
+        mapDraft = { lat, lng };
+        updateMapPin(lat, lng);
+        updateMapReadout(mapDraft);
+      });
+
+      mapPins.addEventListener("click", (event) => {
+        const muni = event.target.closest(".map-svg__muni");
+        if (!muni) return;
+        mapDraft = {
+          label: muni.dataset.label,
+          lat: Number(muni.dataset.lat),
+          lng: Number(muni.dataset.lng),
+        };
+        updateMapPin(mapDraft.lat, mapDraft.lng);
+        updateMapReadout(mapDraft);
+      });
+
+      for (const tab of tabs) {
+        tab.addEventListener("click", () => showView(tab.dataset.view));
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const index = tabs.indexOf(tab);
+          const delta = event.key === "ArrowRight" ? 1 : -1;
+          const next = tabs[(index + delta + tabs.length) % tabs.length];
+          next.focus();
+          showView(next.dataset.view);
+        });
+      }
+
+      const hashView = (location.hash || "#ingest").replace(/^#/, "");
+      const validViews = ["ingest", "query", "mcp"];
+      showView(validViews.includes(hashView) ? hashView : "ingest");
+      applyCounty(activeCounty);
+    </script>
+  </body>
+</html>
