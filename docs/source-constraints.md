@@ -55,8 +55,15 @@ preferring the row carrying geometry, then the lowest source id so reruns are de
 
 **Incremental refresh.** Three date columns exist (`MODIFY_DATE`, `CREATE_DATE`, `ACTIVE_DATE`) but
 `MODIFY_DATE` is sparsely populated and null on records that demonstrably changed recently. It is
-not a usable watermark. The pipeline therefore does a full pull and diffs on content. The
-`Site_Address_Points` layer (246,929 points, joins on `UPI`) does carry a reliable
+not a usable watermark, so a windowed refresh is not possible against this layer.
+
+**Every run is therefore a full pull, and change is reported per source rather than per row.**
+`deltaAgainst()` compares this run's record count for a source against the previous run's. It can
+tell you that records appeared or disappeared; it cannot tell you an existing record was edited.
+Row-level detection would need a content hash per record diffed against the previous run's, and
+that is not implemented — `updated` is reported as zero rather than invented.
+
+The `Site_Address_Points` layer (246,929 points, joins on `UPI`) does carry a reliable
 `LAST_EDIT_DATE` and is the better watermark if narrowing the window later becomes necessary.
 
 **Licensing.** Published under CC BY-NC-SA, and the county GIS Access Policy restricts

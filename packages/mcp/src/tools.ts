@@ -287,9 +287,16 @@ export const getOracleDatasetInfo = defineTool({
             '7,102 new-construction parcels (2018-2022); null elsewhere, never generated.',
         },
       ],
+      // provenance_tier is a record-level tier, not a field-level one. Saying so here matters:
+      // a consumer that filters properties on it and believes the result is source-backed gets
+      // generated roof ages without any signal that it happened.
       note:
-        'Records with provenance_tier = "synthetic" are generated because no lawful public feed ' +
-        'exists. Filter provenance_tier = "authoritative" for strictly source-backed data.',
+        `provenance_tier describes where a RECORD came from, not every field in it. ` +
+        `Every property row is "authoritative" because the parcel is, even when its roof ` +
+        `age is generated — so filtering properties on provenance_tier will NOT give you ` +
+        `source-backed roof ages. Use roof_age_basis <> 'synthetic' for that. On permits ` +
+        `the two agree: provenance_tier = "synthetic" means a generated permit, contractor ` +
+        `and BBB rating.`,
     };
   },
 });
