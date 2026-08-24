@@ -110,19 +110,32 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
   const tableName = process.env['SPEND_TABLE_NAME'];
   const dailyLimit = Number(process.env['AGENT_DAILY_CALL_LIMIT'] ?? '200');
 
-  if (tableName !== undefined) {
-    const spend = await reserveCall(tableName, dailyLimit);
-    if (!spend.allowed) {
-      logger.warn('Daily agent call limit reached', { used: spend.used, limit: spend.limit });
-      metrics.addMetric('AgentCallsRejected', MetricUnit.Count, 1);
-      metrics.publishStoredMetrics();
+  // No counter, no call. This endpoint is deliberately unauthenticated in front of a metered
+  // model, so the counter is the only thing standing between a public URL and an unbounded bill.
+  // Running without it is a misconfiguration, not a degraded mode worth serving through.
+  if (tableName === undefined) {
+    logger.error('SPEND_TABLE_NAME is not set; refusing to call the model unguarded');
+    metrics.addMetric('AgentUnguarded', MetricUnit.Count, 1);
+    metrics.publishStoredMetrics();
 
-      return reply(429, {
-        error:
-          `This demo caps the agent at ${spend.limit} calls per day and today's budget is spent. ` +
-          'Every other part of the product still works — the Query tab runs the same SQL directly.',
-      });
-    }
+    return reply(503, {
+      error:
+        'The agent is not accepting requests because its spend limiter is not configured. ' +
+        'Every other part of the product still works — the Query tab runs the same SQL directly.',
+    });
+  }
+
+  const spend = await reserveCall(tableName, dailyLimit);
+  if (!spend.allowed) {
+    logger.warn('Daily agent call limit reached', { used: spend.used, limit: spend.limit });
+    metrics.addMetric('AgentCallsRejected', MetricUnit.Count, 1);
+    metrics.publishStoredMetrics();
+
+    return reply(429, {
+      error:
+        `This demo caps the agent at ${spend.limit} calls per day and today's budget is spent. ` +
+        'Every other part of the product still works — the Query tab runs the same SQL directly.',
+    });
   }
 
   const started = Date.now();

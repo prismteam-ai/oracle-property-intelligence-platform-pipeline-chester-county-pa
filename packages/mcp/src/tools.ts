@@ -66,10 +66,15 @@ const clampLimit = (limit: number | undefined): number =>
 /**
  * Accept a single read-only statement and nothing else.
  *
- * The views this runs against are read-only projections of remote Parquet with no writable
- * catalog behind them, so this is defence in depth rather than the only safeguard — but an
- * explicit refusal produces a clear error instead of a confusing one, and keeps the tool's
- * contract honest about what it will do.
+ * This checks the statement's *shape* — one statement, and it begins as a query. It deliberately
+ * does not police what a SELECT may reach, because it cannot: DuckDB's readers are table
+ * functions, so `SELECT * FROM read_text('/etc/passwd')` is a well-formed SELECT and any
+ * blocklist of function names is enumerable and rots.
+ *
+ * What a statement is allowed to touch is enforced one layer down, by `restrictFilesystem` in
+ * `duckdb.ts`, which takes the local filesystem away from the connection entirely. That is the
+ * control. This function exists to turn a malformed or multi-statement request into a clear
+ * refusal rather than a confusing engine error.
  */
 function assertReadOnly(sql: string): string {
   const trimmed = sql.trim().replace(/;\s*$/, '');
