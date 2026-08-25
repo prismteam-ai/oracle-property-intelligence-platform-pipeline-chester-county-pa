@@ -14,6 +14,7 @@ export interface DatasetSource {
   label: string;
   propertyTable: string;
   permitTable: string;
+  businessTable: string;
   runLedger: string;
 }
 
@@ -31,6 +32,7 @@ function siteOriginSource(): DatasetSource {
     label: 'Site origin',
     propertyTable: `${origin}/dataset/query-table.parquet`,
     permitTable: `${origin}/dataset/permit-table.parquet`,
+    businessTable: `${origin}/dataset/business-table.parquet`,
     runLedger: `${origin}/dataset/run-ledger.json`,
   };
 }
@@ -41,11 +43,18 @@ function siteOriginSource(): DatasetSource {
  */
 const IPFS_GATEWAY = 'https://ipfs.filebase.io/ipns';
 
-export function ipnsSource(propertyIpns: string, permitIpns: string): DatasetSource {
+export function ipnsSource(
+  propertyIpns: string,
+  permitIpns: string,
+  businessIpns: string,
+): DatasetSource {
   return {
     label: 'IPFS (IPNS)',
     propertyTable: `${IPFS_GATEWAY}/${propertyIpns}`,
     permitTable: `${IPFS_GATEWAY}/${permitIpns}`,
+    // The business table is served from the site until it has an IPNS name of its own; a missing
+    // name would otherwise resolve to `${IPFS_GATEWAY}/undefined` and fail every business query.
+    businessTable: businessIpns === '' ? `${globalThis.location.origin}/dataset/business-table.parquet` : `${IPFS_GATEWAY}/${businessIpns}`,
     runLedger: `${globalThis.location.origin}/dataset/run-ledger.json`,
   };
 }
@@ -61,7 +70,8 @@ export function resolveDatasetSource(): DatasetSource {
   const permitIpns = import.meta.env['VITE_PERMIT_IPNS'];
 
   if (typeof propertyIpns === 'string' && typeof permitIpns === 'string') {
-    return ipnsSource(propertyIpns, permitIpns);
+    const businessIpns = import.meta.env['VITE_BUSINESS_IPNS'];
+    return ipnsSource(propertyIpns, permitIpns, typeof businessIpns === 'string' ? businessIpns : '');
   }
   return siteOriginSource();
 }

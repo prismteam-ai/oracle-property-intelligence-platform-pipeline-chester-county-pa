@@ -18,6 +18,7 @@ import { useAsync } from '../hooks/useAsync';
 const LABELS: Record<PublishedArtifact['artifact'], string> = {
   'query-table': 'Property query table',
   'permit-table': 'Permit query table',
+  'business-table': 'Registered business table',
   'dataset-coverage': 'Dataset coverage manifest',
 };
 

@@ -117,7 +117,7 @@ The pipeline must demonstrate that data is ingested on an ongoing basis (not a o
 | **Explore** | Map with pin-drop or GPS, configurable radius and roof-age threshold. Returns aged roofs and open roofing permits with contractor and BBB rating. |
 | **Ask** | Natural-language questions. The agent writes DuckDB SQL, your browser executes it, and the agent explains the rows — the query is shown so any answer can be checked rather than trusted. |
 | **Query** | SQL console. DuckDB runs in the browser tab against the published Parquet — there is no query server. |
-| **MCP tools** | The eight Elephant-compatible MCP tools, runnable in the page. The same definitions the MCP server registers, imported rather than reimplemented. |
+| **MCP tools** | The eight Elephant-compatible MCP tools plus `queryBusinesses`, runnable in the page. The same definitions the MCP server registers, imported rather than reimplemented. |
 | **IPFS** | Content identifiers and IPNS names for every published artifact, and why the interactive views read the same bytes from the CDN. |
 | **Sources** | Records by source and provenance, and what could not be obtained, with evidence. |
 
@@ -127,17 +127,25 @@ One full ingestion takes about 80 seconds.
 
 | | |
 |---|---|
-| Properties | **193,229** (194,715 fetched, 1,486 duplicate parcel rows reconciled) |
-| Permits | **73,856** — 50,407 from county records, 23,449 generated |
-| Total records | **267,085** |
-| Geocoded | 193,012 (99.9%) |
+| Properties | **193,232** (194,718 fetched, 1,486 duplicate parcel rows reconciled) |
+| Permits | **72,606** — 49,158 from county records, 23,448 generated |
+| Registered businesses | **102,336** (172,195 upstream rows, one per business-officer pair) |
+| Total records | **368,174** |
+| Geocoded | 193,015 (99.9%) |
 | County-published year built | 7,102 parcels (2018–2022 new construction) |
-| Roof ages: sourced / generated | 7,102 / 168,599 |
-| Permits still open | 16,329 |
-| Owners with an out-of-area mailing address | 11,046 |
+| Roof ages: sourced / generated | 7,102 / 168,594 |
+| Permits still open | 15,619 |
+| Owners with an out-of-area mailing address | 11,026 |
+| Parcels with a registered business | 8,923 (25,168 businesses placed on exactly one parcel) |
 
 The publication gate requires the exported row count to equal the number of distinct parcels with
-no duplicate or null keys. A run that fails it exports nothing.
+no duplicate or null keys, and the same of permits against distinct permit ids. A run that fails
+it exports nothing.
+
+The permit count fell from 73,856 because the county's EnerGov layers republish a permit as
+several features — 1,249 excess rows across 1,100 permit ids, one of them 31 copies of a single
+permit — and nothing collapsed them until now. Every earlier permit figure was overstated by
+that much, and a parcel reached the CRM carrying the same open permit repeatedly.
 
 ## Provenance
 
@@ -170,7 +178,14 @@ just build                  # build every package
 just deploy                 # cdk deploy to us-east-2
 ```
 
-`just ingest -- --limit 300` runs a fast smoke ingestion instead of the full county.
+`just ingest -- --limit 300` runs a fast smoke ingestion instead of the full county, and
+`just refresh` chains ingest, stage and deploy in one step.
+
+Ingestion also runs unattended: an EventBridge rule invokes the pipeline in a Lambda nightly at
+03:20 UTC, writing the refreshed tables and ledger straight to the bucket CloudFront serves, so a
+scheduled run appears on the Overview tab without a deploy. Those runs are tagged `scheduled` in
+the run history; hand-run ones are tagged `manual`. Publishing to IPFS is deliberately not on the
+schedule — see [docs/architecture.md](docs/architecture.md#the-schedule).
 
 ```bash
 just check                  # format, types, tests, build - the same gate CI runs
@@ -240,7 +255,7 @@ apps/web             Vite + React SPA — DuckDB-WASM query layer, MapLibre map,
 apps/api             CDK infrastructure (us-east-2, CDK-only)
 apps/api/src/agent   Agent Lambda — plans a query, then explains the rows the browser ran
 packages/pipeline    ArcGIS + EnerGov ingestion, transform, DuckDB staging, Parquet export
-packages/mcp         MCP server and the eight Elephant-compatible tool definitions
+packages/mcp         MCP server: the eight Elephant-compatible tools, plus queryBusinesses
 packages/schema      Zod schemas for the query tables, provenance and run ledger
 packages/synthetic   Deterministic generator for the unobtainable signals — isolated on purpose
 packages/shared      EPSG:2272 reprojection, haversine, bounding boxes

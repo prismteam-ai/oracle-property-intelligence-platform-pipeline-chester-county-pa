@@ -4,6 +4,18 @@ packages:
 allowBuilds:
   # Vite's bundler; its postinstall fetches the platform-native binary.
   esbuild: true
+
+# The ingest Lambda runs DuckDB's native binding on arm64 Linux, and its layer is assembled from
+# node_modules on whatever machine builds it. Without this, pnpm resolves only the host platform's
+# binding and the layer ships a Windows .node into Lambda, which fails at first invocation with a
+# module-not-found that names a path nobody recognises.
+supportedArchitectures:
+  os:
+    - current
+    - linux
+  cpu:
+    - current
+    - arm64
 minimumReleaseAgeExclude:
   - maplibre-gl@6.5.0
   - '@aws-sdk/checksums@3.1000.29'

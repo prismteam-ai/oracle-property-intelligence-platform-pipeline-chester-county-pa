@@ -31,7 +31,7 @@ async function datasetInTempDir(): Promise<{ directory: string; dataset: Dataset
   const directory = toPosix(await mkdtemp(path.join(tmpdir(), 'oracle-mcp-')));
 
   const seed = await (await DuckDBInstance.create(':memory:')).connect();
-  for (const table of ['query-table', 'permit-table']) {
+  for (const table of ['query-table', 'permit-table', 'business-table']) {
     await seed.run(
       `COPY (SELECT 'chester' AS county_name, 1 AS n) TO '${directory}/${table}.parquet' (FORMAT parquet);`,
     );
@@ -43,6 +43,7 @@ async function datasetInTempDir(): Promise<{ directory: string; dataset: Dataset
     dataset: await openDataset({
       propertyTable: `${directory}/query-table.parquet`,
       permitTable: `${directory}/permit-table.parquet`,
+      businessTable: `${directory}/business-table.parquet`,
     }),
   };
 }
@@ -98,11 +99,13 @@ describe('openDataset', () => {
     const other = toPosix(await mkdtemp(path.join(tmpdir(), 'oracle-mcp-permits-')));
     const seed = await (await DuckDBInstance.create(':memory:')).connect();
     await seed.run(`COPY (SELECT 2 AS n) TO '${other}/permit-table.parquet' (FORMAT parquet);`);
+    await seed.run(`COPY (SELECT 3 AS n) TO '${other}/business-table.parquet' (FORMAT parquet);`);
     seed.closeSync();
 
     const split = await openDataset({
       propertyTable: `${directory}/query-table.parquet`,
       permitTable: `${other}/permit-table.parquet`,
+      businessTable: `${directory}/business-table.parquet`,
     });
 
     await expect(split.execute('SELECT n FROM permits')).resolves.toEqual([{ n: 2 }]);

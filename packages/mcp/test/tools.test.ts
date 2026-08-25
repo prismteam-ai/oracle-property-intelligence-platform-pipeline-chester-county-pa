@@ -5,7 +5,7 @@ import { ALL_TOOLS, findPropertiesInArea, getPropertyPermits, queryProperties } 
 /** Capture the SQL a tool builds without touching a database. */
 function recorder() {
   const calls: string[] = [];
-  const execute = vi.fn(async (sql: string) => {
+  const execute = vi.fn<(sql: string) => Promise<Record<string, unknown>[]>>(async (sql) => {
     calls.push(sql);
     return [];
   });
@@ -13,7 +13,7 @@ function recorder() {
 }
 
 describe('tool contract', () => {
-  it('exposes the Elephant-compatible tool names', () => {
+  it('exposes the Elephant-compatible tool names, plus the one Chester extension', () => {
     // A consumer written against the Elephant MCP must be able to query this county without
     // changing a call site. Renaming any of these silently breaks that.
     expect(ALL_TOOLS.map((tool) => tool.name).sort()).toEqual([
@@ -23,6 +23,7 @@ describe('tool contract', () => {
       'getPermitQuerySchema',
       'getPropertyPermits',
       'getPropertyQuerySchema',
+      'queryBusinesses',
       'queryPermits',
       'queryProperties',
     ]);
@@ -89,7 +90,7 @@ describe('getPropertyPermits', () => {
 
   it('requires a parcel identifier', async () => {
     const { execute } = recorder();
-    await expect(getPropertyPermits.run({}, execute)).rejects.toThrow();
+    await expect(getPropertyPermits.run({}, execute)).rejects.toThrow(/parcelId/i);
   });
 });
 
@@ -131,7 +132,7 @@ describe('findPropertiesInArea', () => {
     const { execute } = recorder();
     await expect(
       findPropertiesInArea.run({ latitude: '39.96 OR 1=1', longitude: -75.6 }, execute),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/latitude/i);
     expect(execute).not.toHaveBeenCalled();
   });
 });

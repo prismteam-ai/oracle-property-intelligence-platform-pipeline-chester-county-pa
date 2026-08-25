@@ -27,3 +27,7 @@ cdk.out/
 
 .DS_Store
 Thumbs.db
+
+# Built by `pnpm --filter @oracle/api build` from node_modules; 62 MB of prebuilt binary that
+# does not belong in git any more than dist/ does.
+apps/api/layers/

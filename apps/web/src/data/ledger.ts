@@ -1,4 +1,4 @@
-import type { RunLedger } from '@oracle/schema';
+import { runLedgerSchema, type RunLedger } from '@oracle/schema';
 
 import { resolveDatasetSource } from './config';
 
@@ -14,5 +14,8 @@ export async function loadRunLedger(): Promise<RunLedger> {
   if (!response.ok) {
     throw new Error(`run ledger returned HTTP ${response.status}`);
   }
-  return (await response.json()) as RunLedger;
+  // Parsed, not cast. The CDN can serve a ledger written before a field existed — `trigger` and
+  // the permit gate counts are both defaulted for exactly that reason — and a cast would hand the
+  // UI a value its type says is present while it renders as undefined.
+  return runLedgerSchema.parse(await response.json());
 }

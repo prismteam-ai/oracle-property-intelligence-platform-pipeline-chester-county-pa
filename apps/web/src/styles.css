@@ -413,6 +413,11 @@ main {
   color: var(--ink-3);
 }
 
+/* A zero delta is context, not news. Dimming it is what lets a non-zero one be found. */
+.num--zero {
+  color: var(--ink-3);
+}
+
 /* ---------- tags and provenance ---------- */
 
 .tag {
@@ -541,6 +546,19 @@ main {
   color: var(--generated);
   background: color-mix(in srgb, var(--generated) 10%, white);
   border: 1px solid color-mix(in srgb, var(--generated) 30%, transparent);
+}
+
+/* How the run started. A scheduled run is the evidence of continuous ingestion, so it is the one
+   worth the ink; a manual run is the default and stays quiet. */
+.pill--scheduled {
+  color: var(--survey);
+  background: var(--survey-wash);
+  border: 1px solid color-mix(in srgb, var(--survey) 30%, transparent);
+}
+
+.pill--manual {
+  color: var(--ink-3);
+  border: 1px solid var(--rule);
 }
 
 .pill--failed {

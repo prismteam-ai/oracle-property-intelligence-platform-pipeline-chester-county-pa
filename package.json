@@ -11,6 +11,7 @@
     "build": "turbo build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint": "oxlint .",
     "dev": "turbo dev",
     "test": "turbo test",
     "typecheck": "turbo typecheck"
@@ -19,6 +20,7 @@
     "@types/node": "^26.2.0",
     "esbuild": "^0.28.2",
     "jiti": "^2.7.0",
+    "oxlint": "^1.79.0",
     "prettier": "^3.9.6",
     "turbo": "^2.10.11",
     "typescript": "^7.0.2",

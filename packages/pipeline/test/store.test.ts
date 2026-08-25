@@ -172,3 +172,97 @@ describe('runValidationGate', () => {
     });
   });
 });
+
+/**
+ * One permit row. `contractor` is the field the divergent county duplicates disagree on, so it
+ * doubles as the completeness signal the reconciler tiebreaks on.
+ */
+async function insertPermit(
+  store: OracleStore,
+  improvementId: string,
+  contractor: string | null = null,
+  source = 'chesco_energov_well_permits',
+): Promise<void> {
+  const name = contractor === null ? 'NULL' : `'${contractor}'`;
+  await store.query(`
+    INSERT INTO permits (property_improvement_id, source_system, county_name, is_roofing,
+                         provenance_tier, ingest_run_id, contractor_name)
+    VALUES ('${improvementId}', '${source}', 'Chester', FALSE, 'authoritative', 'run-test', ${name});
+  `);
+}
+
+describe('reconcilePermitDuplicates', () => {
+  let store: OracleStore;
+
+  beforeEach(async () => {
+    store = await emptyStore();
+  });
+
+  it('collapses a permit the county republished to one row', async () => {
+    // The EnerGov layers repeat a permit as several features, exactly as the parcel layer repeats
+    // a parcel. One permit arrived 31 times; left alone every permit count was overstated.
+    await insertPermit(store, 'well-071760');
+    await insertPermit(store, 'well-071760');
+    await insertPermit(store, 'well-071760');
+    await insertPermit(store, 'well-000001');
+
+    await expect(store.reconcilePermitDuplicates()).resolves.toMatchObject({ collapsed: 2 });
+    await expect(store.count('permits')).resolves.toBe(2);
+  });
+
+  it('keeps the more complete row, so a real contractor is not the one discarded', async () => {
+    // 34 of the county's duplicate groups disagree on contractor_name. Dropping the populated row
+    // would lose the only contractor identity on the field the roofing CRM exists to surface.
+    await insertPermit(store, 'sewage-150155', null);
+    await insertPermit(store, 'sewage-150155', 'J L Hanna LLC');
+
+    await store.reconcilePermitDuplicates();
+
+    const rows = await store.query<{ contractor_name: string | null }>(
+      `SELECT contractor_name FROM permits;`,
+    );
+    expect(rows[0]?.contractor_name).toBe('J L Hanna LLC');
+  });
+
+  it('reports groups that disagreed separately from exact copies', async () => {
+    // Collapsing byte-identical rows loses nothing; collapsing conflicting ones throws a real
+    // value away. A single count would hide the difference, so the run notes state both.
+    await insertPermit(store, 'identical-1');
+    await insertPermit(store, 'identical-1');
+    await insertPermit(store, 'divergent-1', 'Brandywine Roofing');
+    await insertPermit(store, 'divergent-1', 'Stephanie Rosenlund');
+
+    await expect(store.reconcilePermitDuplicates()).resolves.toEqual({
+      collapsed: 2,
+      divergentGroups: 1,
+    });
+  });
+
+  it('breaks a tie on content, so reruns are byte-identical', async () => {
+    // Permits carry no source row id, so the parcel reconciler's `request_identifier` tiebreak has
+    // no equivalent here. Without a total ordering two runs over identical upstream data would
+    // publish different bytes and churn every downstream CID for nothing.
+    const survivor = async (): Promise<string | null> => {
+      const fresh = await emptyStore();
+      await insertPermit(fresh, 'tie-1', 'Kennett Roof Systems');
+      await insertPermit(fresh, 'tie-1', 'Oxford Exteriors');
+      await fresh.reconcilePermitDuplicates();
+      const rows = await fresh.query<{ contractor_name: string | null }>(
+        `SELECT contractor_name FROM permits;`,
+      );
+      return rows[0]?.contractor_name ?? null;
+    };
+
+    expect(await survivor()).toBe(await survivor());
+  });
+
+  it('reports nothing collapsed when every permit is already unique', async () => {
+    await insertPermit(store, 'well-1');
+    await insertPermit(store, 'well-2');
+
+    await expect(store.reconcilePermitDuplicates()).resolves.toEqual({
+      collapsed: 0,
+      divergentGroups: 0,
+    });
+  });
+});

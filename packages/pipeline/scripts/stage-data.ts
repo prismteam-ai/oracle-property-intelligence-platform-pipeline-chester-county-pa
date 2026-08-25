@@ -1,6 +1,8 @@
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 
+import { PUBLISHED_FILES } from '../src/artifacts';
+
 /**
  * Copy the latest pipeline artifacts into the web app so they ship with the site bundle.
  *
@@ -15,19 +17,13 @@ const HERE = import.meta.dirname;
 const SOURCE = path.join(HERE, '..', 'data');
 const TARGET = path.join(HERE, '..', '..', '..', 'apps', 'web', 'public', 'dataset');
 
-const ARTIFACTS = [
-  path.join('query-tables', 'chester', 'query-table.parquet'),
-  path.join('query-tables', 'chester', 'permit-table.parquet'),
-  'run-ledger.json',
-];
-
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
 await mkdir(TARGET, { recursive: true });
 
-for (const artifact of ARTIFACTS) {
-  const from = path.join(SOURCE, artifact);
-  const to = path.join(TARGET, path.basename(artifact));
+for (const artifact of PUBLISHED_FILES) {
+  const from = path.join(SOURCE, artifact.source);
+  const to = path.join(TARGET, artifact.served);
 
   try {
     await copyFile(from, to);
@@ -38,7 +34,7 @@ for (const artifact of ARTIFACTS) {
     process.exit(1);
   }
 
-  console.log(`  ${path.basename(artifact).padEnd(22)} ${megabytes((await stat(to)).size)}`);
+  console.log(`  ${artifact.served.padEnd(22)} ${megabytes((await stat(to)).size)}`);
 }
 
 console.log(`\nStaged into ${TARGET}`);

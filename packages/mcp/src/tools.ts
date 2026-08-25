@@ -161,6 +161,36 @@ export const getPermitQuerySchema = defineTool({
   run: async (_input, execute) => execute('DESCRIBE SELECT * FROM permits'),
 });
 
+/**
+ * The one tool beyond the Elephant eight.
+ *
+ * Named and shaped exactly like `queryProperties` and `queryPermits` so it reads as part of the
+ * same surface, and added rather than substituted: the eight Elephant names keep their meaning, a
+ * consumer written against them needs no change, and this is the superset. The same rule the
+ * property table's twelve extension columns follow.
+ */
+export const queryBusinesses = defineTool({
+  name: 'queryBusinesses',
+  title: 'Query registered businesses',
+  description:
+    'Run a read-only SQL SELECT against the Chester County registered-business table, sourced ' +
+    'from the PA Department of State. The table is named "businesses". A registration proves a ' +
+    'business was formed at an address, not that it trades there today.',
+  inputSchema: z.object({
+    county: countySchema,
+    sql: z.string().describe('A single SELECT or WITH statement against the "businesses" view.'),
+    limit: z
+      .number()
+      .int()
+      .optional()
+      .describe(`Row cap, default ${DEFAULT_LIMIT}, max ${MAX_LIMIT}.`),
+  }),
+  run: async (input, execute) => {
+    const sql = assertReadOnly(input.sql);
+    return execute(`SELECT * FROM (${sql}) AS _q LIMIT ${clampLimit(input.limit)}`);
+  },
+});
+
 export const getPropertyPermits = defineTool({
   name: 'getPropertyPermits',
   title: 'Get permits for a parcel',
@@ -269,12 +299,18 @@ export const getOracleDatasetInfo = defineTool({
       SELECT source_system, provenance_tier, count(*) AS records FROM permits GROUP BY 1, 2
       ORDER BY records DESC
     `);
+    const [businesses] = await execute(`
+      SELECT count(*) AS businesses,
+             count(*) FILTER (WHERE parcel_identifier IS NOT NULL) AS placed_on_a_parcel
+      FROM businesses
+    `);
 
     return {
       county: 'chester',
       state: 'PA',
       properties,
       permitsBySource: bySource,
+      businesses,
       unavailableSources: [
         {
           signal: 'Municipal roofing permits',
@@ -311,6 +347,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   getPropertyQuerySchema,
   queryPermits,
   getPermitQuerySchema,
+  queryBusinesses,
   getPropertyPermits,
   findPropertiesInArea,
   getPermitCoverage,

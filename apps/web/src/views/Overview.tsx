@@ -8,6 +8,15 @@ import { useAsync } from '../hooks/useAsync';
 
 const number = (value: number) => value.toLocaleString('en-US');
 
+/**
+ * A delta figure, dimmed when it is zero.
+ *
+ * Four columns of mostly-zero numbers are harder to read than one, and the run that matters is the
+ * one where a number is not zero. Dimming the zeros is what lets a reader find it without counting.
+ */
+const delta = (value: number) =>
+  value === 0 ? <span className="num--zero">0</span> : number(value);
+
 function Stat({ value, label, note }: { value: string; label: string; note?: string }) {
   return (
     <div className="stat">
@@ -30,6 +39,9 @@ function RunDetail({ run }: { run: PipelineRun }) {
       <div className="run__head">
         <div>
           <span className={`pill pill--${run.status}`}>{run.status}</span>
+          <span className={`pill pill--${run.trigger === 'manual' ? 'manual' : 'scheduled'}`}>
+            {run.trigger === 'manual' ? 'manual' : 'scheduled'}
+          </span>
           <span className="run__id">{run.runId}</span>
         </div>
         <span className="muted">
@@ -52,6 +64,9 @@ function RunDetail({ run }: { run: PipelineRun }) {
             <th className="num">Fetched</th>
             <th className="num">Loaded</th>
             <th className="num">New</th>
+            <th className="num">Changed</th>
+            <th className="num">Same</th>
+            <th className="num">Gone</th>
             <th className="num">Time</th>
             <th>County</th>
           </tr>
@@ -78,7 +93,10 @@ function RunDetail({ run }: { run: PipelineRun }) {
               </td>
               <td className="num">{number(source.recordsFetched)}</td>
               <td className="num">{number(source.recordsLoaded)}</td>
-              <td className="num">{number(source.inserted)}</td>
+              <td className="num">{delta(source.inserted)}</td>
+              <td className="num">{delta(source.updated)}</td>
+              <td className="num">{delta(source.unchanged)}</td>
+              <td className="num">{delta(source.removed)}</td>
               <td className="num">{(source.fetchDurationMs / 1000).toFixed(1)}s</td>
               <td>
                 {source.coverage.countyName}
@@ -97,6 +115,13 @@ function RunDetail({ run }: { run: PipelineRun }) {
             {number(run.validation.distinctParcelCount)} distinct parcels ·{' '}
             {run.validation.duplicateParcelCount} duplicates · {run.validation.nullParcelCount} null
             keys
+            {run.validation.permitRowCount !== null && (
+              <>
+                {' · '}
+                {number(run.validation.permitRowCount)} permits ·{' '}
+                {run.validation.duplicateImprovementCount ?? 0} duplicate permit keys
+              </>
+            )}
             {run.validation.failureReason !== null && ` — ${run.validation.failureReason}`}
           </span>
         </div>
@@ -147,6 +172,11 @@ export function Overview() {
                 value={number(data.generatedRoofAges)}
                 label="Generated roof ages"
                 note="residential parcels, marked in every view"
+              />
+              <Stat
+                value={number(data.businesses)}
+                label="Registered businesses"
+                note={`${number(data.parcelsWithBusiness)} parcels carry one`}
               />
             </div>
           )}

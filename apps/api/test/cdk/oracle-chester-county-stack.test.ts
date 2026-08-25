@@ -110,3 +110,113 @@ describe('OracleChesterCountyStack', () => {
     });
   });
 });
+
+describe('scheduled ingestion', () => {
+  let template: Template;
+
+  beforeAll(() => {
+    const app = new cdk.App();
+    const stack = new OracleChesterCountyStack(app, 'ScheduleStack', {
+      env: { account: '123456789012', region: TARGET_REGION },
+      tags: { project_name: PROJECT_NAME },
+    });
+    template = Template.fromStack(stack);
+  }, 120_000);
+
+  it('runs the ingestion on a schedule, so continuous means unattended', () => {
+    // The story asks for ongoing ingestion rather than a one-shot load. Until this existed the
+    // only thing that ever ran the pipeline was a person typing `just ingest`.
+    template.hasResourceProperties('AWS::Events::Rule', {
+      ScheduleExpression: 'cron(20 3 * * ? *)',
+      State: 'ENABLED',
+    });
+  });
+
+  it('gives the ingest function the whole fifteen minutes and room in /tmp', () => {
+    // A ~70s pull has headroom, but one stalled county page costs six minutes of retries, and the
+    // default 512 MB of /tmp cannot hold the DuckDB file, the shards and three Parquets together.
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Timeout: 900,
+      MemorySize: 3008,
+      EphemeralStorage: { Size: 4096 },
+      Architectures: ['arm64'],
+    });
+  });
+
+  it('carries DuckDB as a layer rather than a container image', () => {
+    // Layer storage is free; an image in the assets ECR repository is about $0.02/month and grows
+    // with every deploy, against a README that states ~$0.01/month standing cost.
+    // Counted by shape, not by total: CDK adds its own layers for log retention and the bucket
+    // deployments, so the number is not ours to assert.
+    template.hasResourceProperties('AWS::Lambda::LayerVersion', {
+      CompatibleArchitectures: ['arm64'],
+      Description: 'DuckDB node bindings, linux-arm64',
+    });
+    template.resourceCountIs('AWS::ECR::Repository', 0);
+  });
+
+  it('writes the dataset where the site serves it, not into internal storage', () => {
+    // The whole point of the schedule. artifactBucket is BLOCK_ALL and nothing serves it, so a run
+    // that refreshed only that would advance a ledger no visitor could ever read.
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({ SITE_BUCKET_NAME: Match.anyValue() }),
+      },
+    });
+
+    const policies = template.findResources('AWS::IAM::Policy');
+    const grantsWrite = Object.values(policies).some((policy) =>
+      JSON.stringify(policy).includes('s3:PutObject'),
+    );
+    expect(grantsWrite).toBe(true);
+  });
+
+  it('can read the site bucket too, because the previous Parquets are the diff baseline', () => {
+    // Write alone would leave every scheduled run reporting the whole county as inserted.
+    const policies = template.findResources('AWS::IAM::Policy');
+    const grantsRead = Object.values(policies).some((policy) =>
+      JSON.stringify(policy).includes('s3:GetObject'),
+    );
+    expect(grantsRead).toBe(true);
+  });
+});
+
+describe('alarm actions', () => {
+  const synth = (context: Record<string, string>): Template => {
+    const app = new cdk.App({ context });
+    return Template.fromStack(
+      new OracleChesterCountyStack(app, 'AlarmStack', {
+        env: { account: '123456789012', region: TARGET_REGION },
+        tags: { project_name: PROJECT_NAME },
+      }),
+    );
+  };
+
+  it('creates no notification target when none is configured', () => {
+    // The default deploy has to stay exactly as cheap as the README claims, so an unconfigured
+    // alarm must leave the template without a topic rather than with an unsubscribed one.
+    const template = synth({});
+
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+    const alarms = Object.values(template.findResources('AWS::CloudWatch::Alarm'));
+    expect(alarms.every((alarm) => alarm['Properties']?.['AlarmActions'] === undefined)).toBe(true);
+  }, 120_000);
+
+  it('routes the ingestion alarm to the topic when a target is configured', () => {
+    // An alarm wired to a topic nobody is subscribed to is the same silence as no alarm at all,
+    // which is the state this replaced.
+    const template = synth({ alarmTarget: 'ops@example.com' });
+
+    template.hasResourceProperties(
+      'AWS::SNS::Subscription',
+      Match.objectLike({ Protocol: 'email', Endpoint: 'ops@example.com' }),
+    );
+    const alarms = Object.values(template.findResources('AWS::CloudWatch::Alarm'));
+    expect(alarms.some((alarm) => alarm['Properties']?.['AlarmActions'] !== undefined)).toBe(true);
+  }, 120_000);
+
+  it('refuses a target that is neither an address nor an https endpoint', () => {
+    // A typo in a deploy flag must fail at synth, not quietly become an alarm firing into nothing.
+    expect(() => synth({ alarmTarget: 'pagerduty' })).toThrow(/alarmTarget/);
+  }, 120_000);
+});

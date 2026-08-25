@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util';
 import * as path from 'node:path';
 
+import { RunTrigger, runTriggerSchema } from '@oracle/schema';
+
 import { executeRun } from './run';
 
 /**
@@ -12,6 +14,7 @@ const { values } = parseArgs({
   options: {
     limit: { type: 'string' },
     'data-dir': { type: 'string', default: path.join(process.cwd(), 'data') },
+    trigger: { type: 'string', default: RunTrigger.Manual },
   },
 });
 
@@ -19,6 +22,15 @@ const limit = values.limit === undefined ? undefined : Number.parseInt(values.li
 
 if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
   console.error(`--limit must be a positive integer, received "${values.limit}"`);
+  process.exit(1);
+}
+
+const trigger = runTriggerSchema.safeParse(values.trigger);
+
+if (!trigger.success) {
+  // A scheduler that mistypes its own name would otherwise record its runs as manual, which is
+  // the one thing the field exists to distinguish.
+  console.error(`--trigger must be one of ${runTriggerSchema.options.join(', ')}`);
   process.exit(1);
 }
 
@@ -30,6 +42,7 @@ console.log(`Data directory: ${dataDir}\n`);
 const started = Date.now();
 const { run, propertyParquet, permitParquet } = await executeRun({
   dataDir,
+  trigger: trigger.data,
   ...(limit === undefined ? {} : { limit }),
 });
 
@@ -52,6 +65,7 @@ for (const source of run.sources) {
 console.log('\nTotals');
 console.log(`  properties : ${run.totals.properties.toLocaleString('en-US')}`);
 console.log(`  permits    : ${run.totals.permits.toLocaleString('en-US')}`);
+console.log(`  businesses : ${run.totals.businesses.toLocaleString('en-US')}`);
 console.log(`  inserted   : ${run.totals.inserted.toLocaleString('en-US')}`);
 
 if (run.validation !== null) {

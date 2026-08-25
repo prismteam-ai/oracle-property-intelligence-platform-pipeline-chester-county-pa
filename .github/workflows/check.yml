@@ -41,6 +41,9 @@ jobs:
       - name: Format
         run: pnpm format:check
 
+      - name: Lint
+        run: pnpm lint
+
       - name: Types
         run: pnpm typecheck
 

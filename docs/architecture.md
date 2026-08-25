@@ -40,15 +40,55 @@ file per query.
 Both the Lambda and CloudFront free tiers are perpetual rather than 12-month, so with no VPC, no
 NAT gateway, no managed database and no search cluster, the only line that bills is S3 storage:
 
-| Service    | Usage                                  | Monthly |
-| ---------- | -------------------------------------- | ------- |
-| S3         | ~120 MB site bundle and artifacts      | ~$0.01  |
-| CloudFront | Well inside 1 TB egress / 10M requests | $0      |
-| Lambda     | Deployment custom resources only       | $0      |
+| Service     | Usage                                      | Monthly |
+| ----------- | ------------------------------------------ | ------- |
+| S3          | ~140 MB site bundle and artifacts          | ~$0.01  |
+| CloudFront  | Well inside 1 TB egress / 10M requests     | $0      |
+| Lambda      | Agent, deployment, and one daily ingestion | $0      |
+| EventBridge | One scheduled rule                         | $0      |
 
 The costly mistakes were avoided deliberately: a VPC would have forced a NAT gateway at roughly
 $32/month; a managed graph or relational database would bill continuously; a custom domain would
 add a Route 53 hosted zone. The default CloudFront domain is public HTTPS and serves the purpose.
+
+## The schedule
+
+The story asks for ingestion that is continuous rather than a one-shot load. An EventBridge rule
+runs the pipeline in a Lambda every night at 03:20 UTC, and the run lands in the ledger marked
+`scheduled_eventbridge` — which is what separates "when did this last refresh" from "did the
+schedule actually fire".
+
+**The run writes the dataset into the site bucket.** That is the decision worth recording, because
+the obvious alternative is wrong in a way that looks right. `artifactBucket` exists for internal
+orchestration storage and is the natural-seeming home, but it is `BLOCK_ALL` and nothing serves it:
+a nightly run landing there would advance a ledger no visitor could read and demonstrate continuous
+ingestion to an audience of one log group. The SPA already fetches `/dataset/` through CloudFront,
+so writing there is what makes the schedule visible with no deploy, no site build and no second set
+of credentials. The immutable per-run record still goes to `artifactBucket`, which keeps its role.
+
+The Oracle contract's rule survives that. Consumers still resolve the published tables by IPNS;
+what moves here is the copy the site serves through its own CDN, which is how every other byte of
+the site is served — not an S3 address handed to a consumer.
+
+Two consequences, both stated rather than left to be discovered:
+
+- **A deploy can move the served data backwards.** `cdk deploy` uploads the dataset bundled into
+  the site build, so deploying with a stale local copy overwrites the Lambda's fresher one until
+  the next scheduled run. `just refresh` — ingest, stage, deploy — is the operator path that
+  avoids it.
+- **Cache headers are set on the Lambda's writes.** CloudFront's `CACHING_OPTIMIZED` policy
+  defaults to a one-day TTL, so without them a nightly refresh would be invisible until the day
+  after it happened. The tables carry `max-age=300` and the ledger `max-age=60, must-revalidate`.
+
+DuckDB's native binding rides as a Lambda layer rather than a container image, and that is also a
+cost decision: an image is roughly 180 MB in the CDK assets ECR repository at $0.10/GB-month, which
+turns a stated ~$0.01/month into ~$0.02 immediately and about $1.00 after a year of deploys. Layer
+storage is not billed. `apps/api/scripts/build-duckdb-layer.ts` assembles it from `node_modules`
+with no Docker and no compiler, because the prebuilt platform packages carry no install scripts.
+
+Publishing to IPFS is deliberately not on the schedule. Content-addressed data cannot be withdrawn
+once it propagates, so `just publish-live` stays the only thing that publishes and it is still run
+by a person.
 
 ## Findings from deploying
 
@@ -119,12 +159,12 @@ packages/
 
 Each of these is a deliberate trade, not an oversight.
 
-| Standard                                                | What we did                                             | Why                                                                                                                                   |
-| ------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Amplify Hosting for SPAs                                | S3 + CloudFront via CDK                                 | The Amplify CDK L2 construct is alpha. A static SPA needs no Amplify build pipeline, and stable constructs are the lower-risk path.   |
-| Neon as the query database                              | DuckDB + Parquet on IPFS                                | Neon is standing infrastructure that bills continuously, which contradicts the zero-cost requirement. DuckDB satisfies it literally.  |
-| OpenSearch + Bedrock for retrieval                      | SQL over Parquet through typed tools                    | Both are standing cost, and the questions here are structured queries over a known schema rather than semantic search over free text. |
-| Shared reusable CI workflows                            | `.github/workflows/check.yml`, calling the same scripts | The shared workflow repository is private and unreachable from here. `just check` and CI run the same package.json scripts, in order. |
-| Metric registration in the shared lexicon and dashboard | Metrics emitted correctly; registration not possible    | Both target private repositories. Called out rather than silently skipped.                                                            |
-| PagerDuty routing key from Secrets Manager              | Error paths log and rethrow; the hook point is explicit | No PagerDuty account exists for this deployment.                                                                                      |
-| ESLint across the workspace                             | `tsc --noEmit` and Prettier only                        | `typescript-eslint` 8.x refuses to run on TypeScript 7.0 upstream. Pinning TypeScript back to lint it would be the larger compromise. |
+| Standard                                                | What we did                                                                                                               | Why                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Amplify Hosting for SPAs                                | S3 + CloudFront via CDK                                                                                                   | The Amplify CDK L2 construct is alpha. A static SPA needs no Amplify build pipeline, and stable constructs are the lower-risk path.                                                                                                                                                                                                                                                        |
+| Neon as the query database                              | DuckDB + Parquet on IPFS                                                                                                  | Neon is standing infrastructure that bills continuously, which contradicts the zero-cost requirement. DuckDB satisfies it literally.                                                                                                                                                                                                                                                       |
+| OpenSearch + Bedrock for retrieval                      | SQL over Parquet through typed tools                                                                                      | Both are standing cost, and the questions here are structured queries over a known schema rather than semantic search over free text.                                                                                                                                                                                                                                                      |
+| Shared reusable CI workflows                            | `.github/workflows/check.yml`, calling the same scripts                                                                   | The shared workflow repository is private and unreachable from here. `just check` and CI run the same package.json scripts, in order.                                                                                                                                                                                                                                                      |
+| Metric registration in the shared lexicon and dashboard | Metrics emitted correctly; registration not possible                                                                      | Both target private repositories. Called out rather than silently skipped.                                                                                                                                                                                                                                                                                                                 |
+| PagerDuty routing key from Secrets Manager              | An SNS topic created only when `-c alarmTarget=` supplies one; every alarm routes to it, and to nothing when it is absent | No PagerDuty account exists for this deployment, so the routing key does not either. The action is configuration now rather than a comment naming where one would go: unset, the stack synthesises no topic and no subscription, so the zero-cost default survives. An https endpoint is accepted on the same flag, which is the shape a PagerDuty integration takes the day there is one. |
+| ESLint across the workspace                             | `oxlint` at the repository root, alongside `tsc --noEmit` and Prettier                                                    | `typescript-eslint` 8.x refuses to run on TypeScript 7.0, and pinning TypeScript back to lint it would have been the larger compromise. `oxlint` parses TypeScript itself and depends on no TypeScript version at all, so the linter and the compiler are no longer coupled. What it cannot do is type-aware rules, and `tsc --noEmit` already holds that ground.                          |

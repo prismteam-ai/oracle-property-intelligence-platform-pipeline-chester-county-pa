@@ -15,6 +15,7 @@ import type { QueryExecutor } from './tools';
 export interface DatasetUrls {
   propertyTable: string;
   permitTable: string;
+  businessTable: string;
 }
 
 /**
@@ -35,6 +36,7 @@ export function datasetUrlsFromEnv(): DatasetUrls {
   return {
     propertyTable: process.env['ORACLE_PROPERTY_TABLE'] ?? `${base}/query-table.parquet`,
     permitTable: process.env['ORACLE_PERMIT_TABLE'] ?? `${base}/permit-table.parquet`,
+    businessTable: process.env['ORACLE_BUSINESS_TABLE'] ?? `${base}/business-table.parquet`,
   };
 }
 
@@ -67,7 +69,7 @@ interface DatasetLocations {
 }
 
 function locate(urls: DatasetUrls): DatasetLocations {
-  const tables = [urls.propertyTable, urls.permitTable];
+  const tables = [urls.propertyTable, urls.permitTable, urls.businessTable];
   const isRemote = (table: string) => table.startsWith('http');
 
   return {
@@ -136,6 +138,9 @@ export async function openDataset(urls: DatasetUrls): Promise<DatasetConnection>
   );
   await connection.run(
     `CREATE OR REPLACE VIEW permits AS SELECT * FROM read_parquet('${urls.permitTable}');`,
+  );
+  await connection.run(
+    `CREATE OR REPLACE VIEW businesses AS SELECT * FROM read_parquet('${urls.businessTable}');`,
   );
 
   await restrictFilesystem(connection, locations);

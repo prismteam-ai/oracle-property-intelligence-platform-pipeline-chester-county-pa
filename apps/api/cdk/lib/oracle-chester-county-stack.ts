@@ -6,13 +6,18 @@ import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
 
 import {
@@ -35,8 +40,11 @@ const WEB_DIST = path.join(__dirname, '..', '..', '..', 'web', 'dist');
  * low, which is a property of the design and not a claim in a document.
  *
  * Note the two buckets are not interchangeable. `siteBucket` is served publicly through
- * CloudFront; `artifactBucket` is internal orchestration storage only. Per the Oracle data
- * contract, public consumers are pointed at IPFS/IPNS and never at an S3 URL.
+ * CloudFront and holds the site and the dataset copy it serves; `artifactBucket` is internal
+ * orchestration storage and is served by nothing. Per the Oracle data contract, public consumers
+ * are pointed at IPFS/IPNS and never at an S3 URL — the dataset under `/dataset/` is the site
+ * feeding its own query layer through its own CDN, which is how every other byte here is served,
+ * not an S3 address handed to a consumer.
  */
 export class OracleChesterCountyStack extends cdk.Stack {
   public readonly distribution: cloudfront.Distribution;
@@ -144,6 +152,7 @@ export class OracleChesterCountyStack extends cdk.Stack {
     });
 
     const agentApi = this.addAgentApi();
+    this.addScheduledIngestion(siteBucket);
 
     new cdk.CfnOutput(this, 'SiteUrl', {
       value: `https://${this.distribution.distributionDomainName}`,
@@ -255,6 +264,159 @@ export class OracleChesterCountyStack extends cdk.Stack {
     this.watchAgentHealth();
 
     return `${api.apiEndpoint}/agent`;
+  }
+
+  /**
+   * Where an alarm goes when it fires.
+   *
+   * There is still no PagerDuty account and no on-call rotation for this deployment, and inventing
+   * a routing key would be worse than the honest absence the alarms carried before. What was wrong
+   * was that the absence was permanent: `addAlarmAction` was named in a comment as the place one
+   * would attach, which is a note to a future reader rather than something anyone can switch on.
+   *
+   * So the target is configuration. Pass `-c alarmTarget=ops@example.com` — or an https endpoint,
+   * which is the shape a PagerDuty integration takes the day there is one — and the stack creates a
+   * topic, subscribes it, and routes every alarm to it. Pass nothing and it creates no topic, no
+   * subscription and no action, so the default template is unchanged and the zero-cost default is
+   * not quietly traded for a feature nobody asked for.
+   *
+   * A malformed value throws at synth rather than being ignored. An alarm silently wired to
+   * nothing is the state this replaced.
+   */
+  private resolveAlarmAction(): cloudwatch.IAlarmAction | null {
+    const target = this.node.tryGetContext('alarmTarget') as unknown;
+    if (typeof target !== 'string' || target === '') return null;
+
+    const topic = new sns.Topic(this, 'AlarmTopic', {
+      displayName: 'Oracle Chester County alarms',
+    });
+
+    if (target.includes('@')) {
+      topic.addSubscription(new subscriptions.EmailSubscription(target));
+    } else if (target.startsWith('https://')) {
+      topic.addSubscription(
+        new subscriptions.UrlSubscription(target, { protocol: sns.SubscriptionProtocol.HTTPS }),
+      );
+    } else {
+      throw new Error(
+        `alarmTarget must be an email address or an https:// endpoint, received "${target}"`,
+      );
+    }
+
+    return new actions.SnsAction(topic);
+  }
+
+  /**
+   * Scheduled ingestion.
+   *
+   * The story asks for ingestion that is continuous rather than a one-shot load. Until this
+   * existed, the only thing that ever ran the pipeline was a person typing `just ingest`.
+   *
+   * **It writes the dataset into the site bucket**, under the same `dataset/` prefix the SPA
+   * already reads and CloudFront already serves. Writing to `artifactBucket` instead was the first
+   * shape of this and it was wrong: that bucket is `BLOCK_ALL` and nothing serves it, so a nightly
+   * run would advance a ledger no visitor could see and demonstrate continuous ingestion to an
+   * audience of one log group. Refreshing where the site already looks means the schedule shows up
+   * in the Overview tab with no deploy, no site build and no second set of credentials.
+   *
+   * The Oracle contract's rule — public consumers are pointed at IPFS and never at an S3 URL —
+   * survives that. Consumers still resolve the published tables by IPNS; what moves here is the
+   * copy the site serves through its own CDN, which is how every other byte of the site is served.
+   * `artifactBucket` keeps its role and stays internal: the immutable per-run records go there.
+   *
+   * It does not publish to IPFS. Content-addressed data cannot be withdrawn once it propagates, and
+   * `publish-cli.ts` states the rule this holds to — the pipeline prepares and validates, a human
+   * commits the publish. A Lambda with Filebase credentials on a cron is that rule deleted.
+   *
+   * DuckDB's native binding arrives as a layer rather than a container image. That is a cost
+   * decision with a number behind it: an image is ~180 MB in the CDK assets ECR repository at
+   * $0.10/GB-month, which turns a stated ~$0.01/month into ~$0.02 immediately and ~$1.00 after a
+   * year of deploys, while layer storage is not billed at all. See `scripts/build-duckdb-layer.ts`.
+   */
+  private addScheduledIngestion(siteBucket: s3.Bucket): void {
+    const duckdbLayer = new lambda.LayerVersion(this, 'DuckDbLayer', {
+      code: lambda.Code.fromAsset(path.join(__dirname, '..', '..', 'layers', 'duckdb')),
+      compatibleRuntimes: [lambda.Runtime.NODEJS_22_X],
+      compatibleArchitectures: [lambda.Architecture.ARM_64],
+      description: 'DuckDB node bindings, linux-arm64',
+    });
+
+    const ingestFunction = new nodejs.NodejsFunction(this, 'IngestFunction', {
+      entry: path.join(__dirname, '..', '..', 'src', 'ingest', 'handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      // The pull is latency-bound but the DuckDB work is not, and more memory is more vCPU.
+      memorySize: 3008,
+      timeout: cdk.Duration.minutes(15),
+      // /tmp holds chester.duckdb, the NDJSON shards and three Parquets. The 512 MB default runs
+      // out partway through and fails with an out-of-space error that names no cause.
+      ephemeralStorageSize: cdk.Size.gibibytes(4),
+      tracing: lambda.Tracing.ACTIVE,
+      logRetention: logs.RetentionDays.THREE_MONTHS,
+      layers: [duckdbLayer],
+      bundling: {
+        minify: true,
+        sourceMap: true,
+        // Supplied by the layer. esbuild cannot bundle a .node binary, and left to itself it
+        // inlines a require it cannot resolve at runtime.
+        externalModules: ['@duckdb/node-api'],
+      },
+      environment: {
+        SITE_BUCKET_NAME: siteBucket.bucketName,
+        ARTIFACT_BUCKET_NAME: this.artifactBucket.bucketName,
+        POWERTOOLS_SERVICE_NAME: SERVICE_NAME,
+        POWERTOOLS_METRICS_NAMESPACE: METRICS_NAMESPACE,
+      },
+    });
+
+    // Read as well as write: the previous run's Parquets are what the row-level diff measures
+    // against, and they live where the site serves them.
+    siteBucket.grantReadWrite(ingestFunction);
+    this.artifactBucket.grantWrite(ingestFunction);
+
+    new events.Rule(this, 'IngestSchedule', {
+      description: 'Daily Chester County ingestion',
+      // 03:20 UTC — after the county's own overnight publishing window, and early enough that a
+      // failure is visible before the working day.
+      schedule: events.Schedule.cron({ minute: '20', hour: '3' }),
+      targets: [
+        // No retries: the run is not idempotent against the ledger it advances, and a retried run
+        // racing the first is a confusing failure rather than a recovery.
+        new targets.LambdaFunction(ingestFunction, { retryAttempts: 0 }),
+      ],
+    });
+
+    const failureAlarm = new cloudwatch.Alarm(this, 'IngestFailureAlarm', {
+      alarmDescription: 'The scheduled Chester County ingestion failed, or did not report at all.',
+      metric: new cloudwatch.Metric({
+        namespace: METRICS_NAMESPACE,
+        metricName: 'IngestRunSucceeded',
+        dimensionsMap: { service: SERVICE_NAME },
+        statistic: cloudwatch.Stats.SUM,
+        period: cdk.Duration.hours(25),
+      }),
+      threshold: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+      // Note the inversion from the agent alarms, and it is deliberate. There, missing data means
+      // no traffic, which is the normal state of a demo runtime. Here it means the scheduled run
+      // did not report at all — which is the failure being watched for, not the absence of one.
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
+
+    const action = this.resolveAlarmAction();
+    if (action !== null) {
+      failureAlarm.addAlarmAction(action);
+      // Only on this one: a nightly job recovering is worth saying, where the agent recovering is
+      // noise.
+      failureAlarm.addOkAction(action);
+    }
+
+    new cdk.CfnOutput(this, 'IngestFunctionName', {
+      value: ingestFunction.functionName,
+      description: 'Scheduled ingestion Lambda - refreshes the dataset in S3, never publishes',
+    });
   }
 
   /**

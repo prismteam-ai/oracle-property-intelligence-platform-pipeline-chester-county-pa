@@ -53,6 +53,9 @@ export interface DatasetSummary {
   outOfAreaOwners: number;
   withPermits: number;
   generatedRoofAges: number;
+  businesses: number;
+  businessesOnAParcel: number;
+  parcelsWithBusiness: number;
 }
 
 export async function getDatasetSummary(): Promise<DatasetSummary> {
@@ -64,12 +67,14 @@ export async function getDatasetSummary(): Promise<DatasetSummary> {
     out_of_area: number;
     with_permits: number;
     generated_roof_ages: number;
+    with_business: number;
   }>(`
     SELECT count(*) AS properties,
            count(latitude) AS geocoded,
            count(*) FILTER (WHERE owner_is_out_of_area) AS out_of_area,
            count(*) FILTER (WHERE has_permits) AS with_permits,
-           count(*) FILTER (WHERE roof_age_basis = 'synthetic') AS generated_roof_ages
+           count(*) FILTER (WHERE roof_age_basis = 'synthetic') AS generated_roof_ages,
+           count(*) FILTER (WHERE has_sunbiz_tenant) AS with_business
     FROM properties;
   `);
 
@@ -86,6 +91,12 @@ export async function getDatasetSummary(): Promise<DatasetSummary> {
     FROM permits;
   `);
 
+  const [businesses] = await db.query<{ businesses: number; placed: number }>(`
+    SELECT count(*) AS businesses,
+           count(*) FILTER (WHERE parcel_identifier IS NOT NULL) AS placed
+    FROM businesses;
+  `);
+
   return {
     properties: properties?.properties ?? 0,
     geocoded: properties?.geocoded ?? 0,
@@ -96,6 +107,9 @@ export async function getDatasetSummary(): Promise<DatasetSummary> {
     openPermits: permits?.open_permits ?? 0,
     sourcedPermits: permits?.sourced ?? 0,
     generatedPermits: permits?.generated ?? 0,
+    businesses: businesses?.businesses ?? 0,
+    businessesOnAParcel: businesses?.placed ?? 0,
+    parcelsWithBusiness: properties?.with_business ?? 0,
   };
 }
 

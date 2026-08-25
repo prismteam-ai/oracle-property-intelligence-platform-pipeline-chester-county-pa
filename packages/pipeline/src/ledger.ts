@@ -28,7 +28,7 @@ export async function readLedger(dataDir: string, county: string): Promise<RunLe
     // A missing or unreadable ledger means this is the first run. A corrupt one must not be
     // silently overwritten, so anything other than "not found" is surfaced.
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new Error(`Run ledger at ${ledgerPath(dataDir)} could not be read: ${String(error)}`);
+      throw new Error(`Run ledger at ${ledgerPath(dataDir)} could not be read`, { cause: error });
     }
     return { county, updatedAt: new Date().toISOString(), runs: [] };
   }
@@ -62,4 +62,19 @@ export function lastSuccessfulRun(ledger: RunLedger): PipelineRun | null {
  */
 export function newRunId(now: Date = new Date()): string {
   return `run-${now.toISOString().replace(/[:.]/g, '-').replace('Z', 'Z')}`;
+}
+
+/**
+ * The most recent run whose artifacts were actually written.
+ *
+ * `lastSuccessfulRun` accepts a partial run, and a partial run is one that failed the publication
+ * gate — which means it exported nothing, so the Parquet still on disk belongs to some earlier run.
+ * Naming a partial run as the baseline would record a `previousRunId` that the deltas beside it
+ * were not measured against. The distinction only started to matter once change was measured
+ * against the artifact rather than against a number in the ledger.
+ */
+export function lastPublishedRun(ledger: RunLedger): PipelineRun | null {
+  return (
+    ledger.runs.find((run) => run.status === 'succeeded' && run.validation?.passed === true) ?? null
+  );
 }

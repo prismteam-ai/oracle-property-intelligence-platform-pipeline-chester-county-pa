@@ -1,0 +1,82 @@
+// oxlint rather than ESLint. `typescript-eslint` 8.x refuses to run on TypeScript 7.0 and pinning
+// TypeScript back to lint it would be the larger compromise; oxlint parses TypeScript itself and
+// depends on no TypeScript version at all, so the linter and the compiler are no longer coupled.
+// What it cannot do is type-aware rules, and `tsc --noEmit` already holds that ground.
+//
+// Run once at the repository root rather than as a turbo task: a turbo `lint` task needs a `lint`
+// script in all eight packages or it skips them without saying so, and `@oracle/tsconfig` has no
+// TypeScript in it to lint.
+//
+// Every rule turned off below is turned off for a stated reason. A linter whose disables are
+// unexplained is a linter nobody can safely re-enable.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["import", "typescript", "unicorn", "react", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "import/no-default-export": "error",
+    "typescript/consistent-type-imports": "error",
+    "no-console": "error",
+
+    // The app uses the automatic JSX runtime (`jsx: react-jsx`), so React is not a required binding
+    // and this rule asks for an import that would then be reported as unused.
+    "react/react-in-jsx-scope": "off",
+
+    // `new Bucket(this, ...)` is how CDK is written: a construct registers itself with its scope in
+    // the constructor and the reference is usually not needed. Assigning every construct to an
+    // unused variable to satisfy this would be worse code.
+    "no-new": "off",
+
+    // The CDK and MCP suites assert through `template.hasResourceProperties` and matcher helpers,
+    // which throw on failure rather than returning an expectation the rule can see.
+    "vitest/expect-expect": "off",
+
+    // A helper defined inside the function it serves is scoped to where it is used. Hoisting these
+    // to module scope to avoid an allocation nobody has measured trades clarity for nothing.
+    "unicorn/consistent-function-scoping": "off",
+
+    // `sort()` on an array the code just built is not a mutation anyone can observe, and
+    // `toSorted()` copies it again.
+    "unicorn/no-array-sort": "off",
+
+    // `__BUILD_TIME__` is a Vite `define` replacement. The double underscore is the convention Vite
+    // itself documents for these.
+    "no-underscore-dangle": "off",
+
+    // `import './styles.css'` is how Vite takes a stylesheet: the import is the instruction, and
+    // there is nothing to assign it to.
+    "import/no-unassigned-import": "off",
+
+    // Genuine findings about effect dependencies in the map view, left as warnings rather than
+    // fixed here: changing effect timing in a working runtime is not a change to make in the same
+    // pass that adopts the linter. They are the first thing to pick up next.
+    "react-hooks/exhaustive-deps": "warn",
+    "react/exhaustive-effect-dependencies": "warn",
+    "react/set-state-in-effect": "warn",
+    "react/refs": "warn"
+  },
+  "overrides": [
+    {
+      // The CLIs are the console output; a CLI that logs nothing has no interface. Vite's config
+      // and the CDK app must default-export, because their frameworks read the default binding.
+      "files": [
+        "packages/pipeline/src/cli.ts",
+        "packages/pipeline/src/publish-cli.ts",
+        "packages/pipeline/src/run.ts",
+        "packages/pipeline/scripts/**",
+        "apps/api/scripts/**",
+        "apps/web/scripts/**",
+        "apps/web/vite.config.ts",
+        "apps/api/cdk/bin/app.ts"
+      ],
+      "rules": {
+        "no-console": "off",
+        "import/no-default-export": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "cdk.out", "coverage", ".turbo", "layers", "apps/web/public/dataset"]
+}

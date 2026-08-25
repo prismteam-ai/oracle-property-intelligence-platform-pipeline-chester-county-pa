@@ -9,6 +9,10 @@ import { useAsync } from '../hooks/useAsync';
  * The absences matter as much as the counts. Four signals this product surfaces have no lawful
  * automated feed in Pennsylvania, and stating that plainly — with the evidence — is more useful
  * than a page that silently shows only what happened to work.
+ *
+ * Three of the four are generated and marked; the fourth, year built, is left null. The lede says
+ * which is which, because it previously said all four were generated while the card beneath it
+ * said the opposite.
  */
 
 interface Unavailable {
@@ -96,8 +100,11 @@ export function Sources() {
       <section className="card">
         <h2>What could not be obtained</h2>
         <p className="card__lede">
-          These four signals have no lawful automated feed. Rather than omitting them, the pipeline
-          generates them and marks every value as generated wherever it appears.
+          These four signals have no lawful automated feed. Three of them — roofing permits,
+          contractor identity and BBB ratings — are generated rather than omitted, and every
+          generated value is marked as such wherever it appears. The fourth is not: a parcel carries
+          the county&rsquo;s year built or none at all, because a fabricated value in a column
+          consumers read as assessor-sourced is not fixed by a badge most of them never see.
         </p>
         <div className="unavailable">
           {UNAVAILABLE.map((item) => (

@@ -2,7 +2,11 @@ import { ProvenanceTier } from '@oracle/schema';
 import { describe, expect, it } from 'vitest';
 
 import { buildContractorRoster } from '../src/contractors';
-import { generateRoofData, type SyntheticRoofInput } from '../src/roofing';
+import {
+  SYNTHETIC_TIMELINE_ANCHOR,
+  generateRoofData,
+  type SyntheticRoofInput,
+} from '../src/roofing';
 
 const NOW = new Date('2026-08-22T00:00:00.000Z');
 const ROSTER = buildContractorRoster();
@@ -75,14 +79,15 @@ describe('generateRoofData', () => {
   });
 
   it('keeps BBB score and letter grade consistent', () => {
-    for (const contractor of ROSTER) {
-      if (contractor.bbbRating.startsWith('A')) {
-        expect(contractor.bbbScore).toBeGreaterThanOrEqual(85);
-      }
-      if (contractor.bbbRating === 'F') {
-        expect(contractor.bbbScore).toBeLessThan(50);
-      }
-    }
+    // Asserted over the filtered sets rather than branched inside a loop: a branch that never
+    // fires passes silently, and a roster that stopped producing any A grade would then look
+    // like a roster whose A grades were all correct.
+    const gradeA = ROSTER.filter((contractor) => contractor.bbbRating.startsWith('A'));
+    const gradeF = ROSTER.filter((contractor) => contractor.bbbRating === 'F');
+
+    expect(gradeA.length).toBeGreaterThan(0);
+    expect(gradeA.every((contractor) => contractor.bbbScore >= 85)).toBe(true);
+    expect(gradeF.every((contractor) => contractor.bbbScore < 50)).toBe(true);
   });
 
   it('produces roof ages spanning the threshold the product filters on', () => {
@@ -94,5 +99,39 @@ describe('generateRoofData', () => {
     // headline filter either trivial or empty.
     expect(ages.filter((a) => a > 15).length).toBeGreaterThan(100);
     expect(ages.filter((a) => a <= 15).length).toBeGreaterThan(100);
+  });
+});
+
+describe('SYNTHETIC_TIMELINE_ANCHOR', () => {
+  it('is what an omitted run date falls back to, so dates cannot drift by default', () => {
+    // Measured before the anchor existed: 56 of 56 sampled permits shifted their opened_date
+    // across a one-day gap, because the dates were derived from the run's wall clock while the
+    // offsets behind them were seeded from the UPI. Harmless while change was reported as a record
+    // count; 23,449 phantom updates a day the moment it is reported per row. The default is the
+    // guard — a caller that forgets the date gets the anchor rather than the clock.
+    const dates = (now?: Date): (string | null)[] =>
+      Array.from({ length: 200 }, (_, i) =>
+        generateRoofData(residential(`anchor-${i}`), ROSTER, 'run-a', now),
+      )
+        .flatMap((result) => result?.permits ?? [])
+        .map((permit) => permit.opened_date);
+
+    const defaulted = dates();
+    expect(defaulted.length).toBeGreaterThan(0);
+    expect(defaulted).toEqual(dates(SYNTHETIC_TIMELINE_ANCHOR));
+    // And the anchor is a fixed instant, not a value derived from when the suite happens to run.
+    expect(SYNTHETIC_TIMELINE_ANCHOR.toISOString()).toBe('2026-08-22T00:00:00.000Z');
+  });
+
+  it('leaves days_open measured from the offsets, not from the anchor', () => {
+    // The anchor moves display dates; it must not move the figure every lead query ranks on.
+    const permits = Array.from({ length: 200 }, (_, i) =>
+      generateRoofData(residential(`open-${i}`), ROSTER, 'run-a', NOW),
+    ).flatMap((result) => result?.permits ?? []);
+
+    expect(permits.length).toBeGreaterThan(0);
+    expect(permits.every((permit) => permit.days_open !== null && permit.days_open >= 0)).toBe(
+      true,
+    );
   });
 });

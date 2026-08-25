@@ -1,9 +1,16 @@
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
-import type { PermitRecord, PropertyRecord, ValidationGate } from '@oracle/schema';
+import {
+  permitContentColumns,
+  type BusinessRecord,
+  type PermitRecord,
+  type PropertyRecord,
+  type ValidationGate,
+} from '@oracle/schema';
 
+import { deltaSql, type DeltaOutcome, type DeltaRequest } from './delta';
 import type { ConstructionYear } from './sources/construction';
 
 /**
@@ -105,6 +112,67 @@ const PERMIT_DDL = `
   ingest_run_id             VARCHAR NOT NULL
 `;
 
+const BUSINESS_DDL = `
+  business_id               VARCHAR NOT NULL,
+  business_name             VARCHAR NOT NULL,
+  filing_number             VARCHAR NOT NULL,
+  registration_type         VARCHAR,
+  registration_date         VARCHAR,
+  address_street            VARCHAR,
+  address_city              VARCHAR,
+  address_state             VARCHAR,
+  address_zip               VARCHAR,
+  latitude                  DOUBLE,
+  longitude                 DOUBLE,
+  county_name               VARCHAR NOT NULL,
+  parcel_identifier         VARCHAR,
+  officer_names             VARCHAR,
+  officer_count             BIGINT,
+  source_system             VARCHAR NOT NULL,
+  provenance_tier           VARCHAR NOT NULL,
+  source_url                VARCHAR,
+  source_fetched_at         VARCHAR,
+  ingest_run_id             VARCHAR NOT NULL
+`;
+
+/** The three staged tables. Each is exported as its own Parquet artifact. */
+export type StagedTable = 'properties' | 'permits' | 'businesses';
+
+const DDL_BY_TABLE: Record<StagedTable, string> = {
+  properties: PROPERTY_DDL,
+  permits: PERMIT_DDL,
+  businesses: BUSINESS_DDL,
+};
+
+/**
+ * How close a parcel must be to a business's geocode to be considered the same place.
+ *
+ * Chosen by measurement, not by feel: it is where the number of businesses with exactly one parcel
+ * nearby peaks, at 25,168 of 97,516.
+ */
+const BUSINESS_PARCEL_RADIUS_METRES = 50;
+
+/** What one pass of the permit reconciler collapsed, and how much of it was lossless. */
+export interface PermitReconciliation {
+  /** Rows removed. */
+  collapsed: number;
+  /** Groups whose rows disagreed on a content column, so collapsing them discarded a real value. */
+  divergentGroups: number;
+}
+
+/** Quote a column list for interpolation. Names come from the schema, never from input. */
+const columnList = (columns: readonly string[]): string =>
+  columns.map((column) => `"${column}"`).join(', ');
+
+/**
+ * How many of a row's content columns are populated.
+ *
+ * Summed CASE expressions rather than `len(list_filter([...]))`: the columns are of mixed type and
+ * DuckDB will not build a list from them.
+ */
+const completenessExpression = (columns: readonly string[]): string =>
+  columns.map((column) => `(CASE WHEN "${column}" IS NULL THEN 0 ELSE 1 END)`).join(' + ');
+
 export interface StoreOptions {
   /** Directory for the DuckDB file and the NDJSON shards. */
   dataDir: string;
@@ -126,15 +194,16 @@ export class OracleStore {
 
     await connection.run(`CREATE OR REPLACE TABLE properties (${PROPERTY_DDL});`);
     await connection.run(`CREATE OR REPLACE TABLE permits (${PERMIT_DDL});`);
+    await connection.run(`CREATE OR REPLACE TABLE businesses (${BUSINESS_DDL});`);
 
     return new OracleStore(connection, options.dataDir, shardDir);
   }
 
   /** Write one batch of records to a shard on disk. */
   async writeShard(
-    table: 'properties' | 'permits',
+    table: StagedTable,
     index: number,
-    records: readonly (PropertyRecord | PermitRecord)[],
+    records: readonly (PropertyRecord | PermitRecord | BusinessRecord)[],
   ): Promise<void> {
     if (records.length === 0) return;
 
@@ -144,7 +213,7 @@ export class OracleStore {
   }
 
   /** Bulk-load every shard for a table. Returns the row count loaded. */
-  async loadShards(table: 'properties' | 'permits'): Promise<number> {
+  async loadShards(table: StagedTable): Promise<number> {
     const glob = path.join(this.shardDir, `${table}-*.ndjson`).replaceAll('\\', '/');
 
     // Nothing to load is a legitimate state, not a failure: a stage can produce no records — the
@@ -161,7 +230,7 @@ export class OracleStore {
       SELECT * FROM read_json(
         '${glob}',
         format = 'newline_delimited',
-        columns = ${table === 'properties' ? this.columnStruct(PROPERTY_DDL) : this.columnStruct(PERMIT_DDL)}
+        columns = ${this.columnStruct(DDL_BY_TABLE[table])}
       );
     `);
 
@@ -339,6 +408,104 @@ export class OracleStore {
   }
 
   /**
+   * Resolve each business to the parcel it sits on.
+   *
+   * Matched on coordinates, not on address, because addresses cannot be matched here. The parcel
+   * layer publishes `address_street` and nothing else — `address_city` and `address_zip` are null
+   * on all 193,232 rows — and it writes `721 N FRANKLIN ST` where the registry writes
+   * `835 West Chester Pike, Second Floor`. Joining those would need full address standardisation,
+   * and standardising two files into agreement is a good way to manufacture matches that are not
+   * there. Both sides are already geocoded: 193,015 parcels and 97,516 businesses carry
+   * coordinates, so geography is the key they genuinely share.
+   *
+   * **Only when exactly one parcel is within 50 metres.** A parcel's coordinate is its polygon
+   * centroid and a business's is its street geocode, so "nearest" is not the same claim as "on".
+   * Measured over the county: 70,558 businesses have a nearest parcel inside 50 m, but only 25,168
+   * have just one — and taking the nearest of several would attach a named business to a
+   * neighbour's parcel, which is worse than leaving it unplaced. 50 m is where the unambiguous
+   * count peaks; at 25 m it falls to 16,778 as rural matches drop out, and at 100 m to 12,667 as
+   * suburban ones acquire a second candidate.
+   *
+   * An unmatched business is still published with a null parcel, exactly as an unmatched permit is.
+   */
+  async resolveBusinessParcels(): Promise<number> {
+    // Equirectangular metres rather than haversine: at county scale the difference is centimetres,
+    // and the grid predicate has already bounded the candidates to about a hundred.
+    await this.connection.run(`
+      CREATE OR REPLACE TEMP TABLE business_parcel_candidates AS
+      WITH b AS (
+        SELECT business_id, latitude AS blat, longitude AS blon
+        FROM businesses WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+      ),
+      p AS (
+        SELECT parcel_identifier, latitude AS plat, longitude AS plon
+        FROM properties WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+      )
+      SELECT b.business_id, p.parcel_identifier,
+             111320.0 * sqrt(
+               power(b.blat - p.plat, 2) +
+               power((b.blon - p.plon) * cos(radians(b.blat)), 2)
+             ) AS metres
+      FROM b JOIN p
+        -- Grid predicate first: a cross join of 97,516 businesses against 193,015 parcels is
+        -- eighteen billion pairs, where bucketing to a ~110 m cell leaves about two million.
+        ON round(b.blat, 3) BETWEEN round(p.plat, 3) - 0.001 AND round(p.plat, 3) + 0.001
+       AND round(b.blon, 3) BETWEEN round(p.plon, 3) - 0.001 AND round(p.plon, 3) + 0.001;
+    `);
+
+    await this.connection.run(`
+      UPDATE businesses AS b
+      SET parcel_identifier = m.parcel_identifier
+      FROM (
+        SELECT business_id, any_value(parcel_identifier) AS parcel_identifier
+        FROM business_parcel_candidates
+        WHERE metres <= ${BUSINESS_PARCEL_RADIUS_METRES}
+        GROUP BY business_id
+        HAVING count(DISTINCT parcel_identifier) = 1
+      ) AS m
+      WHERE b.business_id = m.business_id;
+    `);
+
+    await this.connection.run(`DROP TABLE IF EXISTS business_parcel_candidates;`);
+
+    const [matched] = await this.query<{ matched: number }>(
+      `SELECT count(*) AS matched FROM businesses WHERE parcel_identifier IS NOT NULL;`,
+    );
+    return Number(matched?.matched ?? 0);
+  }
+
+  /**
+   * Flag parcels a registered business sits at.
+   *
+   * `has_sunbiz_tenant` is an Elephant column named after Florida's Sunbiz, because the published
+   * schema was read off Florida counties. What it asks is whether a registered business occupies
+   * the address, and the registry that answers it differs by state — here it is the Pennsylvania
+   * Department of State. Populating it rather than adding a Chester extension called
+   * `has_registered_business` is the same conformance rule the other 37 columns follow: a consumer
+   * asking a standard question should not need a non-standard column name to ask it here.
+   *
+   * It was null on all 193,232 rows until this ran, which is the state a column is in when nothing
+   * writes it.
+   */
+  async deriveSunbizTenantFlag(): Promise<number> {
+    await this.connection.run(`
+      UPDATE properties AS p
+      SET has_sunbiz_tenant = TRUE
+      FROM (SELECT DISTINCT parcel_identifier FROM businesses WHERE parcel_identifier IS NOT NULL) AS b
+      WHERE p.parcel_identifier = b.parcel_identifier;
+    `);
+
+    await this.connection.run(`
+      UPDATE properties SET has_sunbiz_tenant = FALSE WHERE has_sunbiz_tenant IS NULL;
+    `);
+
+    const [flagged] = await this.query<{ flagged: number }>(
+      `SELECT count(*) AS flagged FROM properties WHERE has_sunbiz_tenant;`,
+    );
+    return Number(flagged?.flagged ?? 0);
+  }
+
+  /**
    * Collapse multi-row parcels down to one row per UPI.
    *
    * Chester County publishes a feature per *polygon*, not per parcel, so a parcel divided by a
@@ -370,8 +537,67 @@ export class OracleStore {
   }
 
   /**
+   * Collapse permits the county publishes more than once.
+   *
+   * The EnerGov well and sewage layers repeat a permit as several features exactly as the parcel
+   * layer repeats a parcel — observed as 1,249 excess rows across 1,100 permit ids, one of them
+   * carrying **31 copies of a single permit**. Nothing collapsed them, so every permit count was
+   * overstated and a parcel with twelve identical open permits reached the CRM as twelve leads.
+   * This is the other half of "reconcile duplicate entities across all uploaded datasets"; only
+   * properties had it.
+   *
+   * The parcel reconciler tiebreaks on `request_identifier`, which the permit table does not have
+   * — permits carry no source row id at all. Completeness then content hash is used instead: it is
+   * total, it needs no column that does not exist, and preferring the fuller row means a row
+   * carrying a contractor beats one that omits it. Determinism matters for the same reason it does
+   * for parcels — without it two runs over identical data produce different bytes and every
+   * downstream CID churns for nothing.
+   *
+   * `divergentGroups` is reported rather than swallowed. 1,066 of the groups are byte-identical
+   * and collapsing them loses nothing; the remaining 34 disagree on `contractor_name`, where the
+   * county attributes one permit to two parties, and collapsing those discards a real name on the
+   * one field the roofing CRM exists to surface. A count that hid that would be the lie of
+   * omission this dataset avoids everywhere else.
+   */
+  async reconcilePermitDuplicates(): Promise<PermitReconciliation> {
+    const before = await this.count('permits');
+    const digest = `hash(${columnList(permitContentColumns)})`;
+
+    const [divergence] = await this.query<{ divergent_groups: number }>(`
+      SELECT count(*) AS divergent_groups
+      FROM (
+        SELECT property_improvement_id
+        FROM permits
+        GROUP BY property_improvement_id
+        HAVING count(*) > 1 AND count(DISTINCT ${digest}) > 1
+      );
+    `);
+
+    await this.connection.run(`
+      CREATE OR REPLACE TABLE permits AS
+      SELECT * EXCLUDE (_dedupe_rank)
+      FROM (
+        SELECT *, row_number() OVER (
+          PARTITION BY property_improvement_id
+          ORDER BY ${completenessExpression(permitContentColumns)} DESC, ${digest}
+        ) AS _dedupe_rank
+        FROM permits
+      )
+      WHERE _dedupe_rank = 1;
+    `);
+
+    return {
+      collapsed: before - (await this.count('permits')),
+      divergentGroups: Number(divergence?.divergent_groups ?? 0),
+    };
+  }
+
+  /**
    * The publication gate mandated by the Oracle contract: the exported row count must equal the
    * number of distinct parcels, with no duplicate or null keys. A run that fails must not publish.
+   *
+   * It now covers permits on the same terms. The gate looked only at properties, which is why a
+   * permit table with 1,249 duplicate keys passed it on every one of the first six runs.
    */
   async runValidationGate(): Promise<ValidationGate> {
     const reader = await this.connection.runAndReadAll(`
@@ -383,29 +609,116 @@ export class OracleStore {
       FROM properties;
     `);
 
+    const permitReader = await this.connection.runAndReadAll(`
+      SELECT
+        count(*)                                                   AS row_count,
+        count(DISTINCT property_improvement_id)                    AS distinct_improvements,
+        count(*) - count(DISTINCT property_improvement_id)          AS duplicate_improvements
+      FROM permits;
+    `);
+
     const row = reader.getRowObjects()[0] ?? {};
+    const permitRow = permitReader.getRowObjects()[0] ?? {};
     const parquetRowCount = Number(row['row_count'] ?? 0);
     const distinctParcelCount = Number(row['distinct_parcels'] ?? 0);
     const duplicateParcelCount = Number(row['duplicate_parcels'] ?? 0);
     const nullParcelCount = Number(row['null_parcels'] ?? 0);
+    const permitRowCount = Number(permitRow['row_count'] ?? 0);
+    const distinctImprovementCount = Number(permitRow['distinct_improvements'] ?? 0);
+    const duplicateImprovementCount = Number(permitRow['duplicate_improvements'] ?? 0);
 
     const failures: string[] = [];
     if (duplicateParcelCount > 0) failures.push(`${duplicateParcelCount} duplicate parcel keys`);
     if (nullParcelCount > 0) failures.push(`${nullParcelCount} null parcel keys`);
     if (parquetRowCount === 0) failures.push('no rows to publish');
+    if (duplicateImprovementCount > 0) {
+      failures.push(`${duplicateImprovementCount} duplicate permit keys`);
+    }
 
     return {
       parquetRowCount,
       distinctParcelCount,
       duplicateParcelCount,
       nullParcelCount,
+      permitRowCount,
+      distinctImprovementCount,
+      duplicateImprovementCount,
       passed: failures.length === 0,
       failureReason: failures.length === 0 ? null : failures.join('; '),
     };
   }
 
+  /**
+   * Diff a staged table against the previous run's Parquet.
+   *
+   * Three things are checked before the join, and each turns a wrong number into a stated one.
+   * A missing Parquet is the honest first run — and also the run after a failed gate, since the
+   * gate is what decides whether an export happens at all. A Parquet written before a column
+   * existed cannot be hashed over that column, and binding against it would fail the run rather
+   * than the diff. A baseline whose identity column repeats multiplies every row in the join, so
+   * the counts would come back plausible and inflated, which is the worst of the three.
+   *
+   * None of them throw. A run that cannot measure its own change is still a run worth publishing;
+   * it just has to say that is what happened, which is what `baselineSkippedReason` carries into
+   * the notes.
+   */
+  async diffAgainstParquet(request: DeltaRequest): Promise<DeltaOutcome> {
+    const parquet = request.parquetPath.replaceAll('\\', '/');
+    const skipped = (reason: string): DeltaOutcome => ({
+      bySource: new Map(),
+      baselineSkippedReason: reason,
+    });
+
+    if (!(await stat(request.parquetPath).catch(() => null))) {
+      return skipped(`no previous ${request.table} artifact; this run is reported as a first load`);
+    }
+
+    const described = await this.query<{ column_name: string }>(
+      `DESCRIBE SELECT * FROM read_parquet('${parquet}');`,
+    );
+    const present = new Set(described.map((column) => column.column_name));
+    const missing = request.hashColumns.filter((column) => !present.has(column));
+
+    if (missing.length > 0) {
+      return skipped(
+        `the previous ${request.table} artifact predates ${missing.join(', ')}; this run is ` +
+          `reported as a first load rather than diffed against a different shape`,
+      );
+    }
+
+    const [uniqueness] = await this.query<{ repeated: number }>(`
+      SELECT count(*) - count(DISTINCT "${request.identityColumn}") AS repeated
+      FROM read_parquet('${parquet}');
+    `);
+    const repeated = Number(uniqueness?.repeated ?? 0);
+
+    if (repeated > 0) {
+      return skipped(
+        `the previous ${request.table} artifact repeats ${request.identityColumn} on ${repeated} ` +
+          `rows, which would multiply the comparison; this run is reported as a first load`,
+      );
+    }
+
+    const rows = await this.query<Record<string, unknown>>(deltaSql(request));
+
+    return {
+      bySource: new Map(
+        rows.map((row) => [
+          String(row['source_system']),
+          {
+            inserted: Number(row['inserted'] ?? 0),
+            updated: Number(row['updated'] ?? 0),
+            unchanged: Number(row['unchanged'] ?? 0),
+            removed: Number(row['removed'] ?? 0),
+          },
+        ]),
+      ),
+      baselineSkippedReason: null,
+    };
+  }
+
   /** Export a table to a single Parquet file, matching the Elephant published layout. */
-  async exportParquet(table: 'properties' | 'permits', outputPath: string): Promise<void> {
+  async exportParquet(table: StagedTable, outputPath: string): Promise<void> {
     await mkdir(path.dirname(outputPath), { recursive: true });
     const target = outputPath.replaceAll('\\', '/');
 

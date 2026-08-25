@@ -77,6 +77,25 @@ export interface SyntheticRoofResult {
 
 const MS_PER_DAY = 86_400_000;
 
+/**
+ * The instant every generated permit timeline is measured back from.
+ *
+ * Deliberately fixed rather than the wall clock. Every offset in this module is seeded from the
+ * parcel's UPI and is stable, but the *dates* were derived from the run's `now`, so two runs a day
+ * apart rewrote `opened_date` and `permit_issue_date` on all 23,449 generated permits — measured
+ * here as 56 of 56 sampled permits shifting across a one-day gap. That was invisible while change
+ * was reported as a record count, and would have become 23,449 phantom updates a day the moment it
+ * was reported per row, drowning the few hundred parcels the county actually moves.
+ *
+ * The trade this makes: a generated `opened_date` recedes from today as real time passes, while
+ * `days_open` stays put. That costs nothing where it matters, because every lead query — the CRM's
+ * long-open permit view, `getPropertyPermits`, the Explore table — ranks and filters on `days_open`
+ * and never on `today - opened_date`. Byte-identical reruns are worth more than a display date
+ * that ages: the publication gate and every downstream CID depend on the first, and nothing
+ * depends on the second.
+ */
+export const SYNTHETIC_TIMELINE_ANCHOR = new Date('2026-08-22T00:00:00.000Z');
+
 const isoDaysAgo = (now: Date, days: number): string =>
   new Date(now.getTime() - days * MS_PER_DAY).toISOString().slice(0, 10);
 
@@ -85,12 +104,16 @@ const isoDaysAgo = (now: Date, days: number): string =>
  *
  * Seeded from the parcel's own UPI, so a parcel keeps the same roof age across every run without
  * the pipeline persisting anything.
+ *
+ * `now` keeps the injected-time shape the rest of the codebase uses, but defaults to the anchor
+ * rather than to the clock. A caller that forgets it gets reproducible dates; a caller that passes
+ * `new Date()` is asking for drift and has to say so.
  */
 export function generateRoofData(
   input: SyntheticRoofInput,
   roster: readonly SyntheticContractor[],
   runId: string,
-  now: Date,
+  now: Date = SYNTHETIC_TIMELINE_ANCHOR,
 ): SyntheticRoofResult | null {
   // Only residential stock. A generated roofing permit on a road easement or a utility parcel is
   // noise that would surface in the CRM as an unworkable lead.

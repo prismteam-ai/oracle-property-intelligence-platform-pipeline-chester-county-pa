@@ -17,11 +17,15 @@ format:
     pnpm format
 
 # Everything CI checks, in the order CI checks it
-check: format-check type-check test build
+check: format-check lint type-check test build
 
 # Fail if anything is unformatted, rather than rewriting it
 format-check:
     pnpm format:check
+
+# Lint the workspace. oxlint, not ESLint - see .oxlintrc.json for why
+lint:
+    pnpm lint
 
 # Type-check every workspace package
 type-check:

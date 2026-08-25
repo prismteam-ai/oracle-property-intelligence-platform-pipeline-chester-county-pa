@@ -49,8 +49,9 @@ export const PARCELS: SourceDefinition = {
       kind: 'partial',
       detail:
         'MODIFY_DATE is sparsely populated and unusable as an incremental watermark, so a ' +
-        'windowed refresh is not possible against this layer. Every run is a full refresh; change ' +
-        'is reported as a per-source record delta against the previous run, not per row.',
+        'windowed refresh is not possible against this layer and every run is a full pull. ' +
+        'Change is still measured per row: each row is hashed over its content columns and ' +
+        'diffed against the previous published Parquet.',
       evidence: 'MODIFY_DATE null on sampled records despite recent edits',
     },
     {
@@ -107,6 +108,53 @@ export const RESIDENTIAL_CONSTRUCTION: SourceDefinition = {
         'the sole authoritative year built in the dataset; every other parcel has none, and its ' +
         'roof age is generated rather than inferred from a year the county does not publish.',
       evidence: 'Layer record count; field alias "Year Built"; last edited 2024-03',
+    },
+  ],
+};
+
+/**
+ * Registered businesses, from the Commonwealth's open data portal rather than the agency's search.
+ *
+ * The Department of State's own portal at `file.dos.pa.gov` returns HTTP 403 to every non-browser
+ * client and disallows automated agents in `robots.txt`. Recording that and stopping would have
+ * put business records in the unavailable list beside the HICPA registry, which is where the
+ * evidence appears to point and is nonetheless wrong: the same agency publishes the same
+ * registrations on `data.pa.gov` as a public-domain work, unauthenticated, and answers a county
+ * query on the first request. A source declared unavailable while it answers is a worse error than
+ * one declared available and never read.
+ */
+export const BUSINESS_REGISTRATIONS: SourceDefinition = {
+  system: 'pa_dos_registered_businesses',
+  label: 'PA Department of State — Registered Businesses (PA Open Data Portal)',
+  county: 'Chester',
+  isPrimaryCounty: true,
+  baseUrl: 'https://data.pa.gov/resource/xvd7-5r2c.json',
+  available: true,
+  limitations: [
+    {
+      kind: 'partial',
+      detail:
+        'Published one row per business-officer pair rather than per business: 172,195 Chester ' +
+        'rows carry 102,336 distinct filing numbers. The extras are officers of the same entity ' +
+        'and are folded into one record each, keeping the officer names.',
+      evidence: 'count(1) vs count(distinct filing_number) over $where shortcountyname=Chester',
+    },
+    {
+      kind: 'partial',
+      detail:
+        'A registration is evidence a business was formed at an address, not that it trades ' +
+        'there now. Statutory limits on removing dissolved entities mean the file lists more ' +
+        'active businesses than exist, and many filings carry a registered agent or accountant ' +
+        'address rather than a premises.',
+      evidence: 'Dataset description, data.pa.gov resource xvd7-5r2c',
+    },
+    {
+      kind: 'access_denied',
+      detail:
+        'The agency search at file.dos.pa.gov is not the route used: it refuses non-browser ' +
+        'clients outright. The open data portal carries the same registrations under a public ' +
+        'domain licence, which is why this source is available at all.',
+      evidence: 'https://file.dos.pa.gov/search/business -> HTTP 403',
     },
   ],
 };

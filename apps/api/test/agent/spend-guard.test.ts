@@ -1,11 +1,12 @@
+import type * as LibDynamoDb from '@aws-sdk/lib-dynamodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const send = vi.fn();
+const send = vi.fn<(command: unknown) => Promise<Record<string, unknown>>>();
 
 // Mocked at the document-client layer so the test sees the command the guard actually builds,
 // rather than a hand-rolled interface that could drift from it.
 vi.mock('@aws-sdk/lib-dynamodb', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@aws-sdk/lib-dynamodb')>();
+  const actual = await importOriginal<typeof LibDynamoDb>();
   return { ...actual, DynamoDBDocumentClient: { from: () => ({ send }) } };
 });
 
@@ -22,8 +23,13 @@ const { reserveCall } = await import('../../src/agent/spend-guard');
  * asserted here, not just its result.
  */
 
-const commandInput = (): Record<string, unknown> =>
-  (send.mock.calls[0]?.[0] as { input: Record<string, unknown> }).input;
+const commandInput = (): Record<string, unknown> => {
+  // Asserted rather than optional-chained: if the command was never sent, the failure should say
+  // that, not throw a TypeError from reading `.input` of undefined three lines later.
+  const [call] = send.mock.calls;
+  if (call === undefined) throw new Error('expected an UpdateCommand to have been sent');
+  return (call[0] as { input: Record<string, unknown> }).input;
+};
 
 describe('reserveCall', () => {
   beforeEach(() => {

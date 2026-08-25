@@ -62,6 +62,11 @@ async function bootstrap(): Promise<OracleDb> {
     SELECT * FROM read_parquet('${source.permitTable}');
   `);
 
+  await connection.query(`
+    CREATE OR REPLACE VIEW businesses AS
+    SELECT * FROM read_parquet('${source.businessTable}');
+  `);
+
   return {
     source,
     query: async <T,>(sql: string): Promise<T[]> => {

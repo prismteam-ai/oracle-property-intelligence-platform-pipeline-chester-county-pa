@@ -223,6 +223,12 @@ export function publishPlan(dataDir: string, county = 'chester'): PublishPlanIte
       ipnsLabel: `oracle-permit-table-${county}`,
     },
     {
+      artifact: 'business-table',
+      filePath: path.join(tables, 'business-table.parquet'),
+      objectKey: `query-tables/${county}/business-table.parquet`,
+      ipnsLabel: `oracle-business-table-${county}`,
+    },
+    {
       artifact: 'dataset-coverage',
       filePath: path.join(dataDir, 'dataset-coverage.json'),
       objectKey: `.dataset-coverage/${county}/dataset-coverage.json`,

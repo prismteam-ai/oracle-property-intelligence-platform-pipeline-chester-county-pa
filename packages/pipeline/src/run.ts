@@ -1,22 +1,40 @@
 import * as path from 'node:path';
 
-import type { PermitRecord, PipelineRun, SourceRunStats } from '@oracle/schema';
+import {
+  businessContentColumns,
+  permitContentColumns,
+  propertyContentColumns,
+  type PermitRecord,
+  type PipelineRun,
+  type RunTriggerValue,
+  type SourceRunStats,
+} from '@oracle/schema';
 import {
   SYNTHETIC_ROOFING_SOURCE,
+  SYNTHETIC_TIMELINE_ANCHOR,
   buildContractorRoster,
   generateRoofData,
 } from '@oracle/synthetic';
 
 import { writeCoverage } from './coverage';
-import { appendRun, lastSuccessfulRun, newRunId, readLedger } from './ledger';
+import type { SourceDelta } from './delta';
+import { appendRun, lastPublishedRun, newRunId, readLedger } from './ledger';
 import { ENERGOV_LAYERS, fetchEnerGovPermits } from './sources/energov';
-import { PARCELS, RESIDENTIAL_CONSTRUCTION, UNAVAILABLE_SOURCES } from './sources/catalog';
+import {
+  BUSINESS_REGISTRATIONS,
+  PARCELS,
+  RESIDENTIAL_CONSTRUCTION,
+  UNAVAILABLE_SOURCES,
+} from './sources/catalog';
+import { fetchBusinesses } from './sources/businesses';
 import { fetchConstructionYears } from './sources/construction';
 import { fetchParcels } from './sources/parcels';
 import { OracleStore } from './store';
 
 export interface RunOptions {
   dataDir: string;
+  /** How this run was started. Required: a run that cannot say is a run you cannot attribute. */
+  trigger: RunTriggerValue;
   /** Cap records per source. Used for fast smoke runs; omit for a full county pull. */
   limit?: number;
 }
@@ -25,6 +43,7 @@ export interface RunResult {
   run: PipelineRun;
   propertyParquet: string;
   permitParquet: string;
+  businessParquet: string;
 }
 
 const PRIMARY_COUNTY = 'Chester';
@@ -41,7 +60,10 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
   const runId = newRunId(startedAt);
 
   const ledger = await readLedger(options.dataDir, PRIMARY_COUNTY);
-  const previous = lastSuccessfulRun(ledger);
+  // The last run that actually exported, not merely the last that finished: a partial run
+  // fails the gate and writes no Parquet, so naming it as the baseline would put a run id in the
+  // ledger beside figures that were measured against an older run's artifacts.
+  const previous = lastPublishedRun(ledger);
 
   const store = await OracleStore.open({ dataDir: options.dataDir });
   const sources: SourceRunStats[] = [];
@@ -81,7 +103,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       coverage: { countyName: PARCELS.county, isPrimary: true, fallbackReason: null },
       recordsFetched: parcelResult.fetched,
       recordsLoaded: propertyCount,
-      ...deltaAgainst(previous, PARCELS.system, propertyCount),
+      ...PENDING_DELTA,
       fetchDurationMs: Date.now() - parcelStart,
       limitations: PARCELS.limitations,
     });
@@ -117,7 +139,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       },
       recordsFetched: construction.fetched,
       recordsLoaded: constructionMatched,
-      ...deltaAgainst(previous, RESIDENTIAL_CONSTRUCTION.system, constructionMatched),
+      ...PENDING_DELTA,
       fetchDurationMs: Date.now() - constructionStart,
       limitations: RESIDENTIAL_CONSTRUCTION.limitations,
     });
@@ -151,7 +173,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
         coverage: { countyName: layer.source.county, isPrimary: true, fallbackReason: null },
         recordsFetched: permitResult.fetched,
         recordsLoaded: permitResult.transformed,
-        ...deltaAgainst(previous, layer.source.system, permitResult.transformed),
+        ...PENDING_DELTA,
         fetchDurationMs: Date.now() - permitStart,
         limitations: layer.source.limitations,
       });
@@ -171,9 +193,67 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     // boundary between what was sourced and what was generated is obvious in the code as well as
     // in the data. See docs/provenance.md.
     await store.clearShards();
-    const synthetic = await applySyntheticSignals(store, runId, sources, previous);
+    const synthetic = await applySyntheticSignals(store, runId, sources);
+
+    // Reconcile after every permit source has landed, generated ones included, and before anything
+    // reads a count — the same rule the parcel reconciler follows above. The per-source figures
+    // pushed while fetching are transform counts, so they are refreshed from the reconciled table
+    // rather than left describing rows that no longer exist.
+    const permitDuplicates = await store.reconcilePermitDuplicates();
+    await applyReconciledPermitCounts(store, sources);
 
     const permitCount = await store.count('permits');
+
+    if (permitDuplicates.collapsed > 0) {
+      notes.push(
+        `${permitDuplicates.collapsed} duplicate permit rows reconciled. The EnerGov well and ` +
+          `sewage layers republish a permit as several features — one permit arrived 31 times — ` +
+          `so counts were overstated and a parcel reached the CRM carrying the same open permit ` +
+          `repeatedly. One row per permit id is retained, preferring the most complete row.`,
+      );
+    }
+    if (permitDuplicates.divergentGroups > 0) {
+      notes.push(
+        `${permitDuplicates.divergentGroups} of those permits were published with conflicting ` +
+          `details rather than as exact copies — the county attributes one permit to two parties, ` +
+          `so reconciling them keeps one contractor name and discards the other. The rest were ` +
+          `byte-identical and collapsing them lost nothing.`,
+      );
+    }
+
+    // --- Registered businesses ---
+    // Loaded last of the real sources: it resolves against parcel addresses, so the parcel table
+    // has to be reconciled first or a business would match a row that is about to be collapsed.
+    const businessStart = Date.now();
+    const businesses = await fetchBusinesses(runId, PRIMARY_COUNTY, options.limit);
+    let businessShard = 0;
+    await store.writeShard('businesses', businessShard, businesses.records);
+    businessShard += 1;
+    await store.loadShards('businesses');
+    const businessCount = await store.count('businesses');
+    const businessesMatched = await store.resolveBusinessParcels();
+
+    sources.push({
+      sourceSystem: BUSINESS_REGISTRATIONS.system,
+      sourceLabel: BUSINESS_REGISTRATIONS.label,
+      sourceUrl: BUSINESS_REGISTRATIONS.baseUrl,
+      coverage: {
+        countyName: BUSINESS_REGISTRATIONS.county,
+        isPrimary: true,
+        fallbackReason: null,
+      },
+      recordsFetched: businesses.fetched,
+      recordsLoaded: businessCount,
+      ...PENDING_DELTA,
+      fetchDurationMs: Date.now() - businessStart,
+      limitations: BUSINESS_REGISTRATIONS.limitations,
+    });
+
+    notes.push(
+      `${businessCount.toLocaleString('en-US')} registered businesses loaded from ` +
+        `${businesses.fetched.toLocaleString('en-US')} upstream rows — the Department of State ` +
+        `publishes one row per business-officer pair, folded here into one record per filing.`,
+    );
 
     // --- Derivations over the reconciled set ---
     await store.derivePermitRollup();
@@ -183,6 +263,14 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
         `age (roof_age_basis='synthetic'), covering the parcels the construction layer does not ` +
         `reach; their built_year is left null rather than generated. ` +
         `${synthetic.permits.toLocaleString('en-US')} generated roofing permits added.`,
+    );
+    const tenanted = await store.deriveSunbizTenantFlag();
+    notes.push(
+      `${businessesMatched.toLocaleString('en-US')} businesses sit within 50 m of exactly one ` +
+        `parcel and are placed on it, flagging ${tenanted.toLocaleString('en-US')} parcels as ` +
+        `having a registered business tenant (has_sunbiz_tenant). The parcel layer publishes no ` +
+        `city or postcode, so businesses are matched on coordinates; where several parcels are ` +
+        `equally close the business is published with a null parcel rather than placed on a guess.`,
     );
     const outOfArea = await store.deriveOutOfAreaOwners();
     notes.push(
@@ -212,8 +300,6 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       });
     }
 
-    const validation = await store.runValidationGate();
-
     const propertyParquet = path.join(
       options.dataDir,
       'query-tables',
@@ -226,10 +312,31 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       'chester',
       'permit-table.parquet',
     );
+    const businessParquet = path.join(
+      options.dataDir,
+      'query-tables',
+      'chester',
+      'business-table.parquet',
+    );
+
+    // --- Change detection ---
+    // Runs after every derivation and before the export, and that order is the whole correctness
+    // argument. Earlier, and the hash covers rows that derivePermitRollup, deriveOutOfAreaOwners
+    // and the synthetic stage are still about to rewrite. Later, and exportParquet has already
+    // overwritten the very file being compared against.
+    const baselineNotes = await applyDeltas(store, sources, {
+      propertyParquet,
+      permitParquet,
+      businessParquet,
+    });
+    notes.push(...baselineNotes);
+
+    const validation = await store.runValidationGate();
 
     if (validation.passed) {
       await store.exportParquet('properties', propertyParquet);
       await store.exportParquet('permits', permitParquet);
+      await store.exportParquet('businesses', businessParquet);
     } else {
       notes.push(
         `Publication gate failed: ${validation.failureReason ?? 'unknown'}. No artifacts exported.`,
@@ -242,12 +349,14 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
       startedAt: startedAt.toISOString(),
       completedAt: new Date().toISOString(),
       status: validation.passed ? 'succeeded' : 'partial',
+      trigger: options.trigger,
       previousRunId: previous?.runId ?? null,
       primaryCounty: PRIMARY_COUNTY,
       sources,
       totals: {
         properties: propertyCount,
         permits: permitCount,
+        businesses: businessCount,
         inserted: totals.inserted,
         updated: totals.updated,
         unchanged: totals.unchanged,
@@ -262,7 +371,7 @@ export async function executeRun(options: RunOptions): Promise<RunResult> {
     // dataset actually contains rather than assuming it is complete.
     await writeCoverage(options.dataDir, run);
 
-    return { run, propertyParquet, permitParquet };
+    return { run, propertyParquet, permitParquet, businessParquet };
   } finally {
     store.close();
   }
@@ -285,10 +394,11 @@ async function applySyntheticSignals(
   store: OracleStore,
   runId: string,
   sources: SourceRunStats[],
-  previous: PipelineRun | null,
 ): Promise<SyntheticSummary> {
   const startedAt = Date.now();
-  const now = new Date();
+  // The generated timeline is anchored, not taken from the clock, so a rerun over an unchanged
+  // parcel set regenerates byte-identical records. See SYNTHETIC_TIMELINE_ANCHOR.
+  const now = SYNTHETIC_TIMELINE_ANCHOR;
   const roster = buildContractorRoster();
 
   // Parcels that already carry an authoritative basis are excluded entirely — from roof ages and
@@ -360,7 +470,7 @@ async function applySyntheticSignals(
     // Diffed like any other source. The generator is deterministic, so a repeat run over an
     // unchanged parcel set regenerates identical records — reporting them as newly inserted
     // would overstate every incremental run by the full generated volume.
-    ...deltaAgainst(previous, SYNTHETIC_ROOFING_SOURCE, permitTotal),
+    ...PENDING_DELTA,
     fetchDurationMs: Date.now() - startedAt,
     limitations: [
       {
@@ -379,27 +489,118 @@ async function applySyntheticSignals(
 }
 
 /**
- * Compare this run's count for a source against the previous run's.
+ * Restate each permit source's loaded count from the reconciled table.
  *
- * A count delta is a coarse signal — it cannot distinguish an edited record from an unchanged one
- * — so `updated` stays zero here rather than being invented. Row-level change detection would need
- * a content hash per record diffed against the previous run's; that is not implemented, and
- * reporting a fabricated update count in its absence would be worse than reporting none.
+ * The figures pushed while fetching are transform counts — how many records the source yielded, not
+ * how many survive. Before reconciliation those were the same number; now the sewage layer alone
+ * loses 994 rows to duplicates. Leaving them would have the Sources tab report a total that the
+ * table itself contradicts, which is the kind of quiet disagreement between a count and its
+ * dataset that this pipeline exists to prevent.
  */
-function deltaAgainst(
-  previous: PipelineRun | null,
-  sourceSystem: string,
-  currentCount: number,
-): Pick<SourceRunStats, 'inserted' | 'updated' | 'unchanged' | 'removed'> {
-  const before = previous?.sources.find((s) => s.sourceSystem === sourceSystem)?.recordsLoaded ?? 0;
-  const difference = currentCount - before;
+async function applyReconciledPermitCounts(
+  store: OracleStore,
+  sources: SourceRunStats[],
+): Promise<void> {
+  const counts = await store.query<{ source_system: string; loaded: number }>(`
+    SELECT source_system, count(*) AS loaded FROM permits GROUP BY source_system;
+  `);
+  const bySource = new Map(counts.map((row) => [row.source_system, Number(row.loaded)]));
 
-  return {
-    inserted: difference > 0 ? difference : 0,
-    updated: 0,
-    unchanged: Math.min(before, currentCount),
-    removed: difference < 0 ? -difference : 0,
-  };
+  for (const source of sources) {
+    const loaded = bySource.get(source.sourceSystem);
+    if (loaded !== undefined) source.recordsLoaded = loaded;
+  }
+}
+
+/**
+ * A source's delta before the diff has run.
+ *
+ * The figures cannot be known while a source is being fetched: the rows it just loaded are still
+ * going to be reconciled, derived over and generated onto, and hashing them early would compare a
+ * row against a version of itself that never gets published. Every source is pushed with zeros and
+ * `applyDeltas` fills them in once the table is final.
+ */
+const PENDING_DELTA: SourceDelta = { inserted: 0, updated: 0, unchanged: 0, removed: 0 };
+
+interface ParquetBaselines {
+  propertyParquet: string;
+  permitParquet: string;
+  businessParquet: string;
+}
+
+/**
+ * Measure what changed since the last published run, and write it onto the source stats.
+ *
+ * Three diffs, not two. Properties and permits each group by `source_system`, which covers every
+ * source that owns its rows. The construction layer owns none — it updates three columns on rows
+ * the parcel source created, so those rows carry `source_system='chesco_arcgis_parcels'` and
+ * grouping alone would file a Planning Commission correction under the assessor. It is scoped to
+ * the rows it is actually responsible for instead.
+ *
+ * Sources with no lawful feed keep their zeros. They loaded nothing, so nothing about them
+ * changed, and that is what zero already means for them.
+ */
+async function applyDeltas(
+  store: OracleStore,
+  sources: SourceRunStats[],
+  baselines: ParquetBaselines,
+): Promise<string[]> {
+  const propertyDelta = await store.diffAgainstParquet({
+    table: 'properties',
+    parquetPath: baselines.propertyParquet,
+    identityColumn: 'parcel_identifier',
+    hashColumns: propertyContentColumns,
+    scope: null,
+  });
+  const permitDelta = await store.diffAgainstParquet({
+    table: 'permits',
+    parquetPath: baselines.permitParquet,
+    identityColumn: 'property_improvement_id',
+    hashColumns: permitContentColumns,
+    scope: null,
+  });
+  const businessDelta = await store.diffAgainstParquet({
+    table: 'businesses',
+    parquetPath: baselines.businessParquet,
+    identityColumn: 'business_id',
+    hashColumns: businessContentColumns,
+    scope: null,
+  });
+  const constructionDelta = await store.diffAgainstParquet({
+    table: 'properties',
+    parquetPath: baselines.propertyParquet,
+    identityColumn: 'parcel_identifier',
+    hashColumns: ['built_year', 'roof_age_years', 'roof_age_basis'],
+    scope: {
+      where: "roof_age_basis = 'construction_year_proxy'",
+      attributeTo: RESIDENTIAL_CONSTRUCTION.system,
+    },
+  });
+
+  const measured = new Map([
+    ...propertyDelta.bySource,
+    ...permitDelta.bySource,
+    ...businessDelta.bySource,
+    ...constructionDelta.bySource,
+  ]);
+
+  for (const source of sources) {
+    const delta = measured.get(source.sourceSystem);
+    if (delta !== undefined) Object.assign(source, delta);
+  }
+
+  // Deduplicated: all three diffs read the property or permit artifact, so a first run reports the
+  // same absence twice and a reader does not need to be told twice.
+  return [
+    ...new Set(
+      [
+        propertyDelta.baselineSkippedReason,
+        permitDelta.baselineSkippedReason,
+        businessDelta.baselineSkippedReason,
+        constructionDelta.baselineSkippedReason,
+      ].filter((reason): reason is string => reason !== null),
+    ),
+  ];
 }
 
 function sumTotals(sources: readonly SourceRunStats[]): {
