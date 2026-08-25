@@ -86,6 +86,23 @@ describe('OracleChesterCountyStack', () => {
     });
   });
 
+  it('alarms on the metrics the handler emits', () => {
+    // The handler emitted AgentFailures long before anything watched it. A metric with no alarm
+    // is instrumentation, not monitoring — and the failure it is meant to catch is exactly the
+    // kind nobody notices until a user says the agent is broken.
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      MetricName: 'AgentFailures',
+      TreatMissingData: 'notBreaching',
+    });
+
+    // One occurrence is enough: it means a public endpoint in front of a metered model is running
+    // without its spend limiter.
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      MetricName: 'AgentUnguarded',
+      Threshold: 1,
+    });
+  });
+
   it('tags every resource for cost allocation', () => {
     // Required by the engineering guidelines: all resources carry project_name.
     template.hasResourceProperties('AWS::S3::Bucket', {

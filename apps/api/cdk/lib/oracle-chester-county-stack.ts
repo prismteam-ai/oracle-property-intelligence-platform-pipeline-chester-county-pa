@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as cdk from 'aws-cdk-lib';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
@@ -251,6 +252,51 @@ export class OracleChesterCountyStack extends cdk.Stack {
       stage.defaultRouteSettings = { throttlingRateLimit: 5, throttlingBurstLimit: 10 };
     }
 
+    this.watchAgentHealth();
+
     return `${api.apiEndpoint}/agent`;
+  }
+
+  /**
+   * Watch the two things that would otherwise fail quietly.
+   *
+   * The handler already emits these metrics; until now nothing looked at them, which meant the
+   * answer to "how would you know if the agent were failing, or being drained?" was "a user tells
+   * you". A metric with no alarm is instrumentation, not monitoring.
+   *
+   * The alarms deliberately carry no action. There is no PagerDuty account or on-call rotation for
+   * this deployment, and inventing a notification target would be worse than an explicit hook —
+   * `addAlarmAction` is where one attaches. The alarm state is visible either way.
+   */
+  private watchAgentHealth(): void {
+    const agentMetric = (metricName: string) =>
+      new cloudwatch.Metric({
+        namespace: METRICS_NAMESPACE,
+        metricName,
+        dimensionsMap: { service: SERVICE_NAME },
+        statistic: cloudwatch.Stats.SUM,
+        period: cdk.Duration.minutes(5),
+      });
+
+    new cloudwatch.Alarm(this, 'AgentFailureAlarm', {
+      alarmDescription:
+        'The agent Lambda is failing. Model errors, an expired credential and a malformed ' +
+        'response all land here.',
+      metric: agentMetric('AgentFailures'),
+      threshold: 5,
+      evaluationPeriods: 1,
+      // No data means no traffic, which is the normal state for a demo runtime, not a fault.
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
+    new cloudwatch.Alarm(this, 'AgentUnguardedAlarm', {
+      alarmDescription:
+        'The agent refused a request because its spend limiter is not configured. One occurrence ' +
+        'is a misconfiguration on a public endpoint in front of a metered model.',
+      metric: agentMetric('AgentUnguarded'),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
   }
 }
