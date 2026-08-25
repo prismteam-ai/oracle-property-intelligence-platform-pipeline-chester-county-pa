@@ -128,7 +128,39 @@ export class OracleChesterCountyStack extends cdk.Stack {
       destinationBucket: siteBucket,
       distribution: this.distribution,
       distributionPaths: ['/*'],
-      exclude: ['*.wasm'],
+      exclude: ['*.wasm', 'dataset/*'],
+      ...deploymentCapacity,
+    });
+
+    /**
+     * The dataset is uploaded separately so it can carry a cache lifetime.
+     *
+     * Everything else in the bundle is content-hashed by Vite, so a changed file is a changed URL
+     * and can be cached forever. These four are replaced in place under a fixed name, and they had
+     * no `Cache-Control` at all — which left CloudFront's `CACHING_OPTIMIZED` default of one day in
+     * charge and, worse, gave the browser nothing to go on either.
+     *
+     * The failure that caused is specific and was observed: a deploy invalidates the CDN, so the
+     * edge refetches, but a returning visitor's browser keeps whichever tables it already had. One
+     * viewer saw 193,232 parcels beside 73,856 permits — a fresh property table next to a permit
+     * table from before the duplicates were reconciled. Every number on the page was real and no
+     * two of them agreed.
+     *
+     * Five minutes, matching what the scheduled ingestion writes in `artifacts.ts`. One value for
+     * the whole directory rather than per-file, because a BucketDeployment applies a single policy.
+     */
+    new s3deploy.BucketDeployment(this, 'DatasetDeployment', {
+      sources: [s3deploy.Source.asset(WEB_DIST)],
+      destinationBucket: siteBucket,
+      distribution: this.distribution,
+      distributionPaths: ['/dataset/*'],
+      exclude: ['*'],
+      include: ['dataset/*'],
+      cacheControl: [
+        s3deploy.CacheControl.setPublic(),
+        s3deploy.CacheControl.maxAge(cdk.Duration.minutes(5)),
+        s3deploy.CacheControl.mustRevalidate(),
+      ],
       ...deploymentCapacity,
     });
 

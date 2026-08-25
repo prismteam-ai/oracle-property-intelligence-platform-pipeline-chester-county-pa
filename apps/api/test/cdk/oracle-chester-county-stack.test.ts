@@ -103,6 +103,23 @@ describe('OracleChesterCountyStack', () => {
     });
   });
 
+  it('gives the dataset a cache lifetime, so a deploy cannot leave a browser mixing versions', () => {
+    // Observed: 193,232 parcels rendered beside 73,856 permits, a fresh property table next to a
+    // permit table from before the duplicates were reconciled. A deploy invalidates the CDN, but
+    // these four files are replaced under fixed names and carried no Cache-Control, so a returning
+    // visitor's browser kept whichever tables it already had. Every number was real and no two of
+    // them agreed.
+    const deployments = Object.values(template.findResources('Custom::CDKBucketDeployment'));
+    const dataset = deployments.filter((d) =>
+      JSON.stringify(d['Properties']?.['Include'] ?? []).includes('dataset/'),
+    );
+
+    expect(dataset).toHaveLength(1);
+    const metadata = dataset[0]?.['Properties']?.['SystemMetadata'] as
+      Record<string, string> | undefined;
+    expect(metadata?.['cache-control']).toMatch(/max-age=300/);
+  });
+
   it('tags every resource for cost allocation', () => {
     // Required by the engineering guidelines: all resources carry project_name.
     template.hasResourceProperties('AWS::S3::Bucket', {

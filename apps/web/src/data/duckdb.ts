@@ -3,6 +3,7 @@ import duckdbEhWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js
 import duckdbMvpWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url';
 import duckdbEh from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
 import duckdbMvp from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url';
+import { municipalityViewSql } from '@oracle/schema';
 
 import { resolveDatasetSource, type DatasetSource } from './config';
 
@@ -66,6 +67,11 @@ async function bootstrap(): Promise<OracleDb> {
     CREATE OR REPLACE VIEW businesses AS
     SELECT * FROM read_parquet('${source.businessTable}');
   `);
+
+  // The parcel layer stores municipality as a bare code with no lookup published alongside it, so
+  // without this the agent cannot answer "which properties are in West Chester". Registered from a
+  // literal, so it costs no fetch.
+  await connection.query(municipalityViewSql());
 
   return {
     source,

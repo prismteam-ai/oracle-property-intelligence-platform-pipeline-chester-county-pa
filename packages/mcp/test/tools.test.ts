@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ALL_TOOLS, findPropertiesInArea, getPropertyPermits, queryProperties } from '../src/tools';
+import {
+  ALL_TOOLS,
+  findPropertiesInArea,
+  getOracleDatasetInfo,
+  getPermitCoverage,
+  getPermitQuerySchema,
+  getPropertyPermits,
+  getPropertyQuerySchema,
+  queryProperties,
+} from '../src/tools';
 
 /** Capture the SQL a tool builds without touching a database. */
 function recorder() {
@@ -133,6 +142,63 @@ describe('findPropertiesInArea', () => {
     await expect(
       findPropertiesInArea.run({ latitude: '39.96 OR 1=1', longitude: -75.6 }, execute),
     ).rejects.toThrow(/latitude/i);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('county validation', () => {
+  it('refuses a county the dataset does not serve, and names it', async () => {
+    // Until this guard existed, `county` was accepted by all nine tools and read by none: a caller
+    // asking for Montgomery received Chester rows with no error and no warning. Wrong data
+    // returned confidently is harder to notice than a refusal.
+    const { execute } = recorder();
+
+    await expect(
+      queryProperties.run({ county: 'montgomery', sql: 'SELECT 1' }, execute),
+    ).rejects.toThrow(/serves Chester County only; received "montgomery"/);
+  });
+
+  it('refuses before building any SQL', async () => {
+    // A refusal that still hit the database would have already done the wrong work.
+    const { calls, execute } = recorder();
+
+    await expect(
+      queryProperties.run({ county: 'bucks', sql: 'SELECT 1' }, execute),
+    ).rejects.toThrow(/bucks/);
+    expect(execute).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('accepts the served county whatever the casing', async () => {
+    // The slug is 'chester' and the stored county_name is 'Chester'. Comparing against the stored
+    // form would reject the lowercase examples the tools page itself ships with.
+    const { execute } = recorder();
+
+    for (const county of ['chester', 'Chester', 'CHESTER']) {
+      await expect(
+        queryProperties.run({ county, sql: 'SELECT 1' }, execute),
+      ).resolves.toBeDefined();
+    }
+  });
+
+  it('guards the tools that take nothing but a county', async () => {
+    // These four discard their input entirely — `run: async (_input, execute)` — so a per-tool
+    // check would have skipped exactly the ones with no other argument to get wrong. The guard
+    // sits in defineTool instead, which is the single place every input passes through.
+    //
+    // Shape is still validated first: a tool with a required `sql` rejects the missing field
+    // before it reaches the county, which is the right order and why this list is the four.
+    const { execute } = recorder();
+    const countyOnly = [
+      getPropertyQuerySchema,
+      getPermitQuerySchema,
+      getPermitCoverage,
+      getOracleDatasetInfo,
+    ];
+
+    for (const tool of countyOnly) {
+      await expect(tool.run({ county: 'delaware' }, execute)).rejects.toThrow(/delaware/);
+    }
     expect(execute).not.toHaveBeenCalled();
   });
 });

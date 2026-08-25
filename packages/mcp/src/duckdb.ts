@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
+import { municipalityViewSql } from '@oracle/schema';
 
 import type { QueryExecutor } from './tools';
 
@@ -142,6 +143,9 @@ export async function openDataset(urls: DatasetUrls): Promise<DatasetConnection>
   await connection.run(
     `CREATE OR REPLACE VIEW businesses AS SELECT * FROM read_parquet('${urls.businessTable}');`,
   );
+  // Reads from a literal rather than a file, so it is unaffected by the lockdown below — but it
+  // still has to be created before `lock_configuration` closes the connection to new DDL.
+  await connection.run(municipalityViewSql());
 
   await restrictFilesystem(connection, locations);
 

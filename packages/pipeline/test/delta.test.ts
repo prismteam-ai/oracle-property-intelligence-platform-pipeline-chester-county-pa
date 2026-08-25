@@ -5,7 +5,6 @@ import * as path from 'node:path';
 import { propertyContentColumns } from '@oracle/schema';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { firstRunDelta } from '../src/delta';
 import { OracleStore } from '../src/store';
 
 /**
@@ -63,19 +62,6 @@ const diffProperties = (store: OracleStore, parquetPath: string) =>
 afterAll(async () => {
   await Promise.all(directories.map((dir) => rm(dir, { recursive: true, force: true })));
   directories = [];
-});
-
-describe('firstRunDelta', () => {
-  it('counts everything as inserted rather than as unchanged', () => {
-    // Reporting a first load as unchanged would show the run that built the dataset as the run
-    // that did nothing.
-    expect(firstRunDelta(193_229)).toEqual({
-      inserted: 193_229,
-      updated: 0,
-      unchanged: 0,
-      removed: 0,
-    });
-  });
 });
 
 describe('diffAgainstParquet', () => {
@@ -161,12 +147,12 @@ describe('diffAgainstParquet', () => {
 
     const outcome = await diffProperties(store, path.join(dataDir, 'nothing-here.parquet'));
     expect(outcome.bySource.size).toBe(0);
-    expect(outcome.baselineSkippedReason).toMatch(/first load/);
+    expect(outcome.baselineSkippedReason).toMatch(/could not be measured/);
   });
 
   it('refuses a baseline that predates a hashed column, and names the column', async () => {
     // Binding a hash against a column the old file has never heard of fails the whole run. Saying
-    // so and reporting a first load keeps the run publishable.
+    // so, and reporting no measurement rather than a number, keeps the run publishable.
     await insertParcel(store, '1-9-197', 'Smith');
     const parquet = await publish(store, dataDir);
 

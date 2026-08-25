@@ -34,7 +34,7 @@ export interface DeltaScope {
 
 export interface DeltaRequest {
   table: 'properties' | 'permits' | 'businesses';
-  /** The previous run's Parquet. Absent, unreadable or schema-shifted means first-run semantics. */
+  /** The previous run's Parquet. Absent, unreadable or schema-shifted means no measurement. */
   parquetPath: string;
   identityColumn: string;
   hashColumns: readonly string[];
@@ -47,11 +47,6 @@ export interface DeltaOutcome {
   bySource: Map<string, SourceDelta>;
   /** Null when a baseline was used; otherwise why it was not, verbatim into the run notes. */
   baselineSkippedReason: string | null;
-}
-
-/** What a run with no usable baseline reports: everything it loaded is new, nothing is unchanged. */
-export function firstRunDelta(currentCount: number): SourceDelta {
-  return { inserted: currentCount, updated: 0, unchanged: 0, removed: 0 };
 }
 
 const quoted = (columns: readonly string[]): string =>

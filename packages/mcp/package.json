@@ -20,7 +20,8 @@
   "dependencies": {
     "@duckdb/node-api": "^1.5.5-r.4",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "@oracle/schema": "workspace:*"
   },
   "devDependencies": {
     "@oracle/tsconfig": "workspace:*",

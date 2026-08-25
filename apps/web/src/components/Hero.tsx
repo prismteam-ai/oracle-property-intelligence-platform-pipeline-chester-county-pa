@@ -9,6 +9,9 @@ import type { DatasetSummary } from '../data/queries';
  * property dataset, then immediately shows how much of it is sourced versus generated. Those two
  * facts together are the whole claim this product makes; putting the second one in the hero rather
  * than a footnote is the point.
+ *
+ * Every record the dataset holds is counted in that split, businesses included. A bar that summed
+ * only the tables it was first written against would drift quietly every time a source was added.
  */
 
 const format = (value: number) => value.toLocaleString('en-US');
@@ -19,7 +22,10 @@ interface HeroProps {
 }
 
 export function Hero({ summary, generatedRoofAges }: HeroProps) {
-  const sourced = summary.properties + summary.sourcedPermits;
+  // Businesses are sourced records too, and there are more of them than there are permits. Leaving
+  // them out of this bar understated the sourced share by 102,336 rows while the Coverage card
+  // below counted them, which is the kind of disagreement that makes a reader distrust both.
+  const sourced = summary.properties + summary.sourcedPermits + summary.businesses;
   const generated = summary.generatedPermits;
   const total = sourced + generated;
 
@@ -38,7 +44,9 @@ export function Hero({ summary, generatedRoofAges }: HeroProps) {
     <header className="hero">
       <p className="hero__eyebrow">Chester County, Pennsylvania</p>
       <p className="hero__figure">{format(summary.properties)}</p>
-      <p className="hero__unit">Parcels · {format(summary.permits)} permits</p>
+      <p className="hero__unit">
+        Parcels · {format(summary.permits)} permits · {format(summary.businesses)} businesses
+      </p>
 
       <div className="provenance-bar">
         <div
@@ -93,10 +101,10 @@ export function Hero({ summary, generatedRoofAges }: HeroProps) {
         </div>
 
         <p className="provenance-bar__note">
-          Everything sourced comes from Chester County&rsquo;s own published records. The generated
-          share exists because Pennsylvania issues building permits municipally, the county issues
-          none at all, and neither the state contractor registry nor BBB can be read lawfully by
-          machine
+          Everything sourced comes from Chester County&rsquo;s own published records, or the
+          Commonwealth&rsquo;s business registry. The generated share exists because Pennsylvania
+          issues building permits municipally, the county issues none at all, and neither the state
+          contractor registry nor BBB can be read lawfully by machine
           {generatedRoofAges !== undefined && generatedRoofAges > 0 && (
             <>
               {' '}

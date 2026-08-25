@@ -670,7 +670,9 @@ export class OracleStore {
     });
 
     if (!(await stat(request.parquetPath).catch(() => null))) {
-      return skipped(`no previous ${request.table} artifact; this run is reported as a first load`);
+      return skipped(
+        `no previous ${request.table} artifact, so change could not be measured against a baseline`,
+      );
     }
 
     const described = await this.query<{ column_name: string }>(
@@ -681,8 +683,8 @@ export class OracleStore {
 
     if (missing.length > 0) {
       return skipped(
-        `the previous ${request.table} artifact predates ${missing.join(', ')}; this run is ` +
-          `reported as a first load rather than diffed against a different shape`,
+        `the previous ${request.table} artifact predates ${missing.join(', ')}, so change could ` +
+          `not be measured against it rather than being diffed against a different shape`,
       );
     }
 
@@ -695,7 +697,7 @@ export class OracleStore {
     if (repeated > 0) {
       return skipped(
         `the previous ${request.table} artifact repeats ${request.identityColumn} on ${repeated} ` +
-          `rows, which would multiply the comparison; this run is reported as a first load`,
+          `rows, which would multiply the comparison, so change could not be measured against it`,
       );
     }
 

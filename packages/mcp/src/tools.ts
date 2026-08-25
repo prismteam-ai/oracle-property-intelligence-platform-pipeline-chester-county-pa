@@ -1,3 +1,4 @@
+import { CHESTER } from '@oracle/schema';
 import { z } from 'zod';
 
 /**
@@ -52,7 +53,11 @@ function defineTool<TInput extends z.ZodTypeAny>(spec: ToolSpec<TInput>): ToolDe
     title: spec.title,
     description: spec.description,
     inputSchema: spec.inputSchema,
-    run: async (input, execute) => spec.run(spec.inputSchema.parse(input ?? {}), execute),
+    run: async (input, execute) => {
+      const parsed = spec.inputSchema.parse(input ?? {});
+      assertServedCounty(parsed);
+      return spec.run(parsed, execute);
+    },
   };
 }
 
@@ -93,8 +98,34 @@ const quote = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
 const countySchema = z
   .string()
-  .default('chester')
-  .describe('County slug. This dataset serves "chester".');
+  .default(CHESTER.slug)
+  .describe(`County slug. This dataset serves "${CHESTER.slug}" and refuses anything else.`);
+
+/**
+ * Refuse a county this server does not serve.
+ *
+ * Every tool takes a `county` and, until now, not one of them read it: a caller asking for
+ * `montgomery` received Chester rows with no error and no warning, which is the worst of the three
+ * available behaviours. Wrong data returned confidently is harder to notice than an empty result
+ * and far harder than a refusal.
+ *
+ * Checked in `defineTool` rather than in each tool because that is the one place every input passes
+ * through, and a guard that has to be remembered nine times is a guard that will be forgotten once.
+ *
+ * Compared case-insensitively against the slug, not against `county_name`. The stored value is
+ * `'Chester'` and the slug is `'chester'`; validating against the stored form would reject the
+ * lowercase examples the tools page ships with.
+ */
+function assertServedCounty(input: unknown): void {
+  const county = (input as { county?: unknown } | null)?.county;
+
+  if (typeof county === 'string' && county.toLowerCase() !== CHESTER.slug) {
+    throw new Error(
+      `This dataset serves ${CHESTER.name} County only; received "${county}". ` +
+        `Fallback counties are documented in docs/source-constraints.md.`,
+    );
+  }
+}
 
 /** Great-circle distance in miles, as a SQL expression. */
 function distanceExpression(latitude: number, longitude: number): string {
@@ -288,7 +319,7 @@ export const getOracleDatasetInfo = defineTool({
     'What this dataset contains and where each part came from, including which requested signals ' +
     'have no lawful public source and are therefore generated.',
   inputSchema: z.object({ county: countySchema }),
-  run: async (_input, execute) => {
+  run: async (input, execute) => {
     const [properties] = await execute(`
       SELECT count(*) AS properties, count(latitude) AS geocoded,
              count(*) FILTER (WHERE roof_age_basis = 'synthetic') AS generated_roof_ages,
@@ -306,7 +337,9 @@ export const getOracleDatasetInfo = defineTool({
     `);
 
     return {
-      county: 'chester',
+      // Echoed rather than hardcoded: the response should describe what was asked for, and the
+      // guard above has already established it is a county this dataset serves.
+      county: input.county,
       state: 'PA',
       properties,
       permitsBySource: bySource,
