@@ -65,6 +65,25 @@ ingest *ARGS:
 stage-data:
     pnpm --filter @oracle/pipeline run stage
 
+# --cli-read-timeout 0 is what stops the CLI giving up at 60 seconds while the Lambda keeps going.
+# The response lands in ingest-out.json, where `publishedFiles` must be 4 - a lower number means
+# the site is serving a dataset that is part fresh and part stale.
+#
+# Run the nightly ingestion now instead of waiting for 03:20 UTC - about two minutes
+invoke-ingest:
+    aws lambda invoke --function-name oracle-chester-county-ingest --region us-east-2 --cli-read-timeout 0 --cli-connect-timeout 0 ingest-out.json
+
+# A module-not-found for @duckdb/node-api on the first line means the layer did not resolve.
+# Anything else is the pipeline talking.
+#
+# Follow the scheduled ingestion's logs
+ingest-logs:
+    aws logs tail /aws/lambda/oracle-chester-county-ingest --region us-east-2 --since 30m --follow
+
+# Show the run history the deployed site is currently serving, newest first
+deployed-run:
+    curl -s https://d3dix6yacibswc.cloudfront.net/dataset/run-ledger.json
+
 # Run the MCP server over stdio against the published dataset (no ingestion needed)
 mcp:
     pnpm --filter @oracle/mcp run start

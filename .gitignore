@@ -22,6 +22,9 @@ cdk.out/
 /apps/web/public/dataset/
 *.parquet
 *.duckdb
+
+# Written by `just invoke-ingest`
+ingest-out.json
 *.csv
 *.csv.gz
 

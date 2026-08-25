@@ -25,13 +25,16 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      # No version pinned here: the action reads `packageManager` from package.json, so the lockfile
-      # and CI can never disagree about which pnpm produced it.
-      - uses: pnpm/action-setup@v4
+      # Majors are current rather than pinned back: GitHub forces v4-era actions onto Node 24 and
+      # warns that Node 20 is deprecated, so staying on them buys nothing and expires.
+      #
+      # No pnpm version pinned here: the action reads `packageManager` from package.json, so the
+      # lockfile and CI can never disagree about which pnpm produced it.
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24 # matches `engines.node`
           cache: pnpm

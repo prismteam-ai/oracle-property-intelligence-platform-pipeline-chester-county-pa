@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 
 import * as cdk from 'aws-cdk-lib';
@@ -23,6 +24,7 @@ import type { Construct } from 'constructs';
 import {
   AGENT_DAILY_CALL_LIMIT,
   ANTHROPIC_KEY_PARAMETER,
+  INGEST_FUNCTION_NAME,
   METRICS_NAMESPACE,
   PROJECT_NAME,
   SERVICE_NAME,
@@ -334,8 +336,20 @@ export class OracleChesterCountyStack extends cdk.Stack {
    * year of deploys, while layer storage is not billed at all. See `scripts/build-duckdb-layer.ts`.
    */
   private addScheduledIngestion(siteBucket: s3.Bucket): void {
+    const layerPath = path.join(__dirname, '..', '..', 'layers', 'duckdb');
+
+    // The layer is assembled from node_modules and gitignored, so a fresh clone has none. CDK's
+    // own error for this names the missing path and not the thing that creates it, which sent one
+    // CI run looking for a deleted directory instead of an unrun build step.
+    if (!existsSync(layerPath)) {
+      throw new Error(
+        `The DuckDB Lambda layer is missing at ${layerPath}. ` +
+          `Run \`pnpm --filter @oracle/api build\` (or \`just build\`) to assemble it.`,
+      );
+    }
+
     const duckdbLayer = new lambda.LayerVersion(this, 'DuckDbLayer', {
-      code: lambda.Code.fromAsset(path.join(__dirname, '..', '..', 'layers', 'duckdb')),
+      code: lambda.Code.fromAsset(layerPath),
       compatibleRuntimes: [lambda.Runtime.NODEJS_22_X],
       compatibleArchitectures: [lambda.Architecture.ARM_64],
       description: 'DuckDB node bindings, linux-arm64',
@@ -344,6 +358,7 @@ export class OracleChesterCountyStack extends cdk.Stack {
     const ingestFunction = new nodejs.NodejsFunction(this, 'IngestFunction', {
       entry: path.join(__dirname, '..', '..', 'src', 'ingest', 'handler.ts'),
       handler: 'handler',
+      functionName: INGEST_FUNCTION_NAME,
       runtime: lambda.Runtime.NODEJS_22_X,
       architecture: lambda.Architecture.ARM_64,
       // The pull is latency-bound but the DuckDB work is not, and more memory is more vCPU.

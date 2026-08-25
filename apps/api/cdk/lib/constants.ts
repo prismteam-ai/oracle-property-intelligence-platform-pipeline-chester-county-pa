@@ -19,6 +19,20 @@ export const SERVICE_NAME = 'oracle-chester-county';
 export const METRICS_NAMESPACE = 'OracleChesterCounty';
 
 /**
+ * Physical name of the scheduled ingestion Lambda.
+ *
+ * Named explicitly rather than left to CloudFormation's generated suffix, because an operator has
+ * to be able to reach it without first looking it up: `just invoke-ingest` and `just ingest-logs`
+ * are single commands with no shell syntax, and the justfile runs under cmd.exe where command
+ * substitution is not available. A generated name would force every operational step through a
+ * `describe-stacks` query first.
+ *
+ * The cost of an explicit name is that CloudFormation cannot replace the function without a brief
+ * gap, which for a nightly job nobody is waiting on is not a cost.
+ */
+export const INGEST_FUNCTION_NAME = 'oracle-chester-county-ingest';
+
+/**
  * SSM SecureString holding the Anthropic API key.
  *
  * Created out of band rather than by this stack: CloudFormation cannot create a SecureString, and

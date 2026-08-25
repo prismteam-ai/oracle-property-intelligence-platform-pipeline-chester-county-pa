@@ -17,13 +17,17 @@
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
     },
+    "@oracle/api#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["layers/**"]
+    },
     "@oracle/web#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "public/**"],
       "outputs": ["dist/**"]
     },
     "@oracle/api#test": {
-      "dependsOn": ["^build", "@oracle/web#build"]
+      "dependsOn": ["^build", "@oracle/web#build", "@oracle/api#build"]
     }
   }
 }
