@@ -19,6 +19,13 @@ format:
 # Everything CI checks, in the order CI checks it
 check: format-check lint type-check test build
 
+# `just check` can pass on a replayed cache or an artifact already on disk, which is how a green
+# local run once shipped a red CI. Run this before pushing anything that touches the build graph.
+#
+# The same gate, from the state CI actually starts in - no turbo cache, no gitignored build output
+check-cold:
+    pnpm check:cold
+
 # Fail if anything is unformatted, rather than rewriting it
 format-check:
     pnpm format:check

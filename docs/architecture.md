@@ -40,12 +40,13 @@ file per query.
 Both the Lambda and CloudFront free tiers are perpetual rather than 12-month, so with no VPC, no
 NAT gateway, no managed database and no search cluster, the only line that bills is S3 storage:
 
-| Service     | Usage                                      | Monthly |
-| ----------- | ------------------------------------------ | ------- |
-| S3          | ~140 MB site bundle and artifacts          | ~$0.01  |
-| CloudFront  | Well inside 1 TB egress / 10M requests     | $0      |
-| Lambda      | Agent, deployment, and one daily ingestion | $0      |
-| EventBridge | One scheduled rule                         | $0      |
+| Service     | Usage                                        | Monthly |
+| ----------- | -------------------------------------------- | ------- |
+| S3          | ~140 MB site bundle and artifacts            | ~$0.01  |
+| CloudFront  | Well inside 1 TB egress / 10M requests       | $0      |
+| Lambda      | Agent, deployment, and one daily ingestion   | $0      |
+| EventBridge | One scheduled rule                           | $0      |
+| SQS         | Ingest dead-letter queue, empty when healthy | $0      |
 
 The costly mistakes were avoided deliberately: a VPC would have forced a NAT gateway at roughly
 $32/month; a managed graph or relational database would bill continuously; a custom domain would

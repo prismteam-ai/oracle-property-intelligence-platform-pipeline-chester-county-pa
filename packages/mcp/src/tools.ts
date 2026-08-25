@@ -27,7 +27,7 @@ export interface ToolDefinition {
   run: (input: unknown, execute: QueryExecutor) => Promise<unknown>;
 }
 
-interface ToolSpec<TInput extends z.ZodTypeAny> {
+interface ToolSpec<TInput extends z.ZodObject<z.ZodRawShape>> {
   name: string;
   title: string;
   description: string;
@@ -47,16 +47,28 @@ interface ToolSpec<TInput extends z.ZodTypeAny> {
  * `try/catch` and `.catch()`. Being async makes every failure a rejection, so one error path
  * handles all of them.
  */
-function defineTool<TInput extends z.ZodTypeAny>(spec: ToolSpec<TInput>): ToolDefinition {
+function defineTool<TInput extends z.ZodObject<z.ZodRawShape>>(
+  spec: ToolSpec<TInput>,
+): ToolDefinition {
+  // Strict, so an unknown key is refused rather than dropped. Zod strips by default, which meant a
+  // caller sending `countyFips` instead of `county` had the key silently removed, `county` fell to
+  // its default, and Chester rows came back — walking straight past the guard below. A renamed or
+  // mistyped argument should fail loudly; that is the whole point of validating at the boundary.
+  //
+  // Applied once to a local and used for both the advertised schema and the parse. `.strict()`
+  // returns a new schema rather than mutating, so strictifying only at parse time would publish
+  // one contract to callers and enforce a different one.
+  const inputSchema = spec.inputSchema.strict();
+
   return {
     name: spec.name,
     title: spec.title,
     description: spec.description,
-    inputSchema: spec.inputSchema,
+    inputSchema,
     run: async (input, execute) => {
-      const parsed = spec.inputSchema.parse(input ?? {});
+      const parsed = inputSchema.parse(input ?? {});
       assertServedCounty(parsed);
-      return spec.run(parsed, execute);
+      return spec.run(parsed as z.infer<TInput>, execute);
     },
   };
 }

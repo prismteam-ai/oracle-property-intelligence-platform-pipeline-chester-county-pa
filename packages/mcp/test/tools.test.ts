@@ -202,3 +202,26 @@ describe('county validation', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 });
+
+describe('unknown arguments', () => {
+  it('refuses a key it does not recognise rather than dropping it', async () => {
+    // Zod strips unknown keys by default, so `countyFips` was silently removed, `county` fell to
+    // its default, and Chester rows came back — a renamed argument walking straight past the
+    // county guard. The realistic shape of the mistake is a caller using a different name for the
+    // same idea, not a caller sending garbage.
+    const { execute } = recorder();
+
+    await expect(
+      queryProperties.run({ countyFips: '42029', sql: 'SELECT 1' }, execute),
+    ).rejects.toThrow(/unrecognized_keys|countyFips/i);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('publishes the same schema it validates against', async () => {
+    // `.strict()` returns a new schema rather than mutating, so strictifying only at parse time
+    // would advertise one contract to callers and enforce another.
+    await expect(
+      queryProperties.inputSchema.parseAsync({ sql: 'SELECT 1', nope: 1 }),
+    ).rejects.toThrow(/unrecognized_keys|nope/i);
+  });
+});

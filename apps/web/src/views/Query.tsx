@@ -67,6 +67,10 @@ export function Query() {
   const execute = async () => {
     setRunning(true);
     setError(null);
+    // Same reason as the MCP tools tab: a failed query used to keep the previous run's timing, so
+    // the page rendered "0 rows in 118 ms" beside the error that replaced them.
+    setRows(null);
+    setElapsed(null);
     const started = performance.now();
 
     try {

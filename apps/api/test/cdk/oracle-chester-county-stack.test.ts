@@ -198,6 +198,64 @@ describe('scheduled ingestion', () => {
   });
 });
 
+describe('dead lettering', () => {
+  let template: Template;
+
+  beforeAll(() => {
+    const app = new cdk.App();
+    template = Template.fromStack(
+      new OracleChesterCountyStack(app, 'DlqStack', {
+        env: { account: '123456789012', region: TARGET_REGION },
+        tags: { project_name: PROJECT_NAME },
+      }),
+    );
+  }, 120_000);
+
+  it('sends a failed scheduled run somewhere it can be read', () => {
+    // Without this the only evidence of a nightly failure was the absence of a metric, which says
+    // that a run did not report but not which one or why.
+    template.resourceCountIs('AWS::SQS::Queue', 1);
+    template.hasResourceProperties('AWS::Lambda::EventInvokeConfig', {
+      DestinationConfig: Match.objectLike({ OnFailure: Match.anyValue() }),
+    });
+  });
+
+  it('stops Lambda retrying a run that is not idempotent', () => {
+    // The schedule target already said `retryAttempts: 0`, but that governs EventBridge's retry of
+    // the invoke call. Lambda's own async policy defaulted to two more attempts, so a run that
+    // exhausted the 15-minute ceiling burned it three times a night.
+    template.hasResourceProperties('AWS::Lambda::EventInvokeConfig', {
+      MaximumRetryAttempts: 0,
+    });
+  });
+
+  it('does not queue for the agent, which is invoked synchronously', () => {
+    // A dead-letter queue applies only to asynchronous invocations. The agent answers an HTTP
+    // request and returns its error to the caller, so a queue there could never receive a message
+    // — exactly one queue in this stack is the assertion, not "at least one".
+    template.resourceCountIs('AWS::SQS::Queue', 1);
+  });
+
+  it('lets the dead-letter alarm return to OK once the queue drains', () => {
+    // An alarm that can only fire leaves an incident open after the failure is cleared, so the next
+    // one has nothing new to announce. Missing data must read as empty, not as failure.
+    const app = new cdk.App({ context: { alarmTarget: 'ops@example.com' } });
+    const configured = Template.fromStack(
+      new OracleChesterCountyStack(app, 'DlqAlarmStack', {
+        env: { account: '123456789012', region: TARGET_REGION },
+        tags: { project_name: PROJECT_NAME },
+      }),
+    );
+
+    configured.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      MetricName: 'ApproximateNumberOfMessagesVisible',
+      TreatMissingData: 'notBreaching',
+      OKActions: Match.anyValue(),
+      AlarmActions: Match.anyValue(),
+    });
+  }, 120_000);
+});
+
 describe('alarm actions', () => {
   const synth = (context: Record<string, string>): Template => {
     const app = new cdk.App({ context });
@@ -228,8 +286,22 @@ describe('alarm actions', () => {
       'AWS::SNS::Subscription',
       Match.objectLike({ Protocol: 'email', Endpoint: 'ops@example.com' }),
     );
+    // `every`, not `some`. The previous assertion passed while two of the alarms were wired to
+    // nothing, because one of them was — which is how an alarm that could not reach anyone shipped
+    // behind a green suite. The count is asserted too, so adding an alarm without routing it fails
+    // here rather than passing quietly.
     const alarms = Object.values(template.findResources('AWS::CloudWatch::Alarm'));
-    expect(alarms.some((alarm) => alarm['Properties']?.['AlarmActions'] !== undefined)).toBe(true);
+    expect(alarms).toHaveLength(4);
+    expect(alarms.every((alarm) => alarm['Properties']?.['AlarmActions'] !== undefined)).toBe(true);
+  }, 120_000);
+
+  it('creates exactly one topic, however many alarms route to it', () => {
+    // resolveAlarmAction constructs AlarmTopic with a fixed id, so calling it once per alarm would
+    // throw a duplicate-construct error — and only when a target is configured, so an un-contexted
+    // synth would pass and the configured deployment would be the thing that broke.
+    const template = synth({ alarmTarget: 'ops@example.com' });
+
+    template.resourceCountIs('AWS::SNS::Topic', 1);
   }, 120_000);
 
   it('refuses a target that is neither an address nor an https endpoint', () => {

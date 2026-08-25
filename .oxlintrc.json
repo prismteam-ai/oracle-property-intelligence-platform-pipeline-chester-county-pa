@@ -66,6 +66,7 @@
         "packages/pipeline/src/cli.ts",
         "packages/pipeline/src/publish-cli.ts",
         "packages/pipeline/src/run.ts",
+        "scripts/**",
         "packages/pipeline/scripts/**",
         "apps/api/scripts/**",
         "apps/web/scripts/**",

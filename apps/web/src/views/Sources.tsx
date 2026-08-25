@@ -63,6 +63,12 @@ export function Sources() {
     <div className="stack">
       <section className="card">
         <h2>Records by source</h2>
+        <p className="card__lede">
+          Rows touched by each upstream, not rows owned, and for one source those differ. The
+          Planning Commission&rsquo;s construction layer updates parcels rather than inserting, so
+          its 7,102 also appear under the parcel source &mdash; this column does not sum to the
+          dataset.
+        </p>
         <AsyncBoundary state={breakdown} label="source breakdown" empty={(d) => d.length === 0}>
           {(data) => (
             <div className="table-scroll">

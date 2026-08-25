@@ -13,12 +13,14 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as destinations from 'aws-cdk-lib/aws-lambda-destinations';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { Construct } from 'constructs';
 
 import {
@@ -51,6 +53,16 @@ const WEB_DIST = path.join(__dirname, '..', '..', '..', 'web', 'dist');
 export class OracleChesterCountyStack extends cdk.Stack {
   public readonly distribution: cloudfront.Distribution;
   public readonly artifactBucket: s3.Bucket;
+
+  /**
+   * Where every alarm sends its state, or nothing when no target is configured.
+   *
+   * Resolved once and held, not called per alarm. `resolveAlarmAction` constructs `AlarmTopic`
+   * with a fixed id, so a second call throws a duplicate-construct error — and only when a target
+   * *is* configured, so an un-contexted `cdk synth` would pass and the configured deployment
+   * would be the thing that broke.
+   */
+  private readonly alarmAction: cloudwatch.IAlarmAction | null;
 
   constructor(scope: Construct, id: string, props: cdk.StackProps) {
     super(scope, id, props);
@@ -184,6 +196,9 @@ export class OracleChesterCountyStack extends cdk.Stack {
       contentEncoding: 'gzip',
       ...deploymentCapacity,
     });
+
+    // Before addAgentApi, which creates the two agent alarms on its way through watchAgentHealth.
+    this.alarmAction = this.resolveAlarmAction();
 
     const agentApi = this.addAgentApi();
     this.addScheduledIngestion(siteBucket);
@@ -422,6 +437,61 @@ export class OracleChesterCountyStack extends cdk.Stack {
     siteBucket.grantReadWrite(ingestFunction);
     this.artifactBucket.grantWrite(ingestFunction);
 
+    /**
+     * Where a failed run goes, and why the retry count moves.
+     *
+     * The `retryAttempts: 0` on the schedule target below governs EventBridge's retry of the
+     * *invoke call*, not Lambda's retry of the function. EventBridge invokes asynchronously and is
+     * done the moment Lambda returns 202, so a throw inside the handler is invisible to it. Lambda's
+     * own async policy applied at its default of two further attempts, which means the comment on
+     * that target — "a retried run racing the first is a confusing failure rather than a recovery" —
+     * described an intent the code did not implement. It does now.
+     *
+     * The cost of that gap was not theoretical. The nightly run currently exhausts the 15-minute
+     * ceiling, so it was not failing once a night but three times: 7,931 GB-s nightly, 238,000 a
+     * month against a 400,000 free tier. Sixty percent of the allowance spent re-running something
+     * already known to be too slow.
+     *
+     * `onFailure` rather than the function-level `deadLetterQueue` prop. Both catch the same
+     * failures, but the legacy DLQ delivers only the event payload, so a triager learns which run
+     * died and nothing about why. A destination wraps it with `requestContext` and `responsePayload`
+     * — the error and its stack — which is the difference between a queue you can act on and one
+     * you have to correlate against a log group by hand.
+     *
+     * What this does not cover, stated because a queue implies more than it delivers: the handler
+     * returns normally when the publication gate fails, so an incomplete run is not a failed
+     * invocation and never arrives here. That path is the `IngestRunSucceeded` metric's job.
+     */
+    const ingestDlq = new sqs.Queue(this, 'IngestDeadLetterQueue', {
+      retentionPeriod: cdk.Duration.days(14),
+      enforceSSL: true,
+    });
+
+    ingestFunction.configureAsyncInvoke({
+      onFailure: new destinations.SqsDestination(ingestDlq),
+      retryAttempts: 0,
+      maxEventAge: cdk.Duration.hours(1),
+    });
+
+    const dlqAlarm = new cloudwatch.Alarm(this, 'IngestDeadLetterAlarm', {
+      alarmDescription:
+        'A scheduled ingestion failed and was dead-lettered. The message carries the invocation ' +
+        'context and the error that ended it.',
+      metric: ingestDlq.metricApproximateNumberOfMessagesVisible({
+        period: cdk.Duration.minutes(5),
+        statistic: cloudwatch.Stats.MAXIMUM,
+      }),
+      threshold: 0,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      // The third missing-data convention in this file, and none of them is a default. An empty
+      // queue reports zero rather than nothing, so absent data here means CloudWatch had no sample,
+      // not that a run failed. Contrast IngestFailureAlarm, where absent data IS the failure
+      // because a scheduler that never fired reports nothing at all.
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
     new events.Rule(this, 'IngestSchedule', {
       description: 'Daily Chester County ingestion',
       // 03:20 UTC — after the county's own overnight publishing window, and early enough that a
@@ -452,12 +522,14 @@ export class OracleChesterCountyStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.BREACHING,
     });
 
-    const action = this.resolveAlarmAction();
-    if (action !== null) {
-      failureAlarm.addAlarmAction(action);
-      // Only on this one: a nightly job recovering is worth saying, where the agent recovering is
-      // noise.
-      failureAlarm.addOkAction(action);
+    if (this.alarmAction !== null) {
+      failureAlarm.addAlarmAction(this.alarmAction);
+      failureAlarm.addOkAction(this.alarmAction);
+
+      // Both transitions, deliberately. A DLQ alarm that cannot return to OK leaves an incident
+      // open after the queue drains, so the next failure has nothing new to announce.
+      dlqAlarm.addAlarmAction(this.alarmAction);
+      dlqAlarm.addOkAction(this.alarmAction);
     }
 
     new cdk.CfnOutput(this, 'IngestFunctionName', {
@@ -473,9 +545,13 @@ export class OracleChesterCountyStack extends cdk.Stack {
    * answer to "how would you know if the agent were failing, or being drained?" was "a user tells
    * you". A metric with no alarm is instrumentation, not monitoring.
    *
-   * The alarms deliberately carry no action. There is no PagerDuty account or on-call rotation for
-   * this deployment, and inventing a notification target would be worse than an explicit hook —
-   * `addAlarmAction` is where one attaches. The alarm state is visible either way.
+   * Both route to the configured alarm target when one is supplied, and to nothing when it is not.
+   * They were left unwired when the target became configurable, so two of the three alarms in this
+   * stack pointed nowhere while the architecture notes claimed every alarm routed — an alarm that
+   * cannot reach anyone is the state this whole mechanism was added to end.
+   *
+   * No OK action here. A nightly job recovering is worth saying; an agent alarm clearing after a
+   * burst of model errors is noise.
    */
   private watchAgentHealth(): void {
     const agentMetric = (metricName: string) =>
@@ -487,7 +563,7 @@ export class OracleChesterCountyStack extends cdk.Stack {
         period: cdk.Duration.minutes(5),
       });
 
-    new cloudwatch.Alarm(this, 'AgentFailureAlarm', {
+    const agentFailure = new cloudwatch.Alarm(this, 'AgentFailureAlarm', {
       alarmDescription:
         'The agent Lambda is failing. Model errors, an expired credential and a malformed ' +
         'response all land here.',
@@ -498,7 +574,7 @@ export class OracleChesterCountyStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
 
-    new cloudwatch.Alarm(this, 'AgentUnguardedAlarm', {
+    const agentUnguarded = new cloudwatch.Alarm(this, 'AgentUnguardedAlarm', {
       alarmDescription:
         'The agent refused a request because its spend limiter is not configured. One occurrence ' +
         'is a misconfiguration on a public endpoint in front of a metered model.',
@@ -507,5 +583,10 @@ export class OracleChesterCountyStack extends cdk.Stack {
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
+
+    if (this.alarmAction !== null) {
+      agentFailure.addAlarmAction(this.alarmAction);
+      agentUnguarded.addAlarmAction(this.alarmAction);
+    }
   }
 }

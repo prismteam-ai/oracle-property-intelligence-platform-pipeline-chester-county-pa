@@ -103,6 +103,8 @@ export interface IngestResult {
   permits: number;
   businesses: number;
   publishedFiles: number;
+  /** The gate passed and every artifact reached the bucket. What the success metric reports. */
+  complete: boolean;
 }
 
 export async function handler(_event: unknown, context: Context): Promise<IngestResult> {
@@ -115,14 +117,16 @@ export async function handler(_event: unknown, context: Context): Promise<Ingest
     );
   }
 
-  await mkdir(DATA_DIR, { recursive: true });
-
-  const hydrated = await Promise.all(
-    PUBLISHED_FILES.map((file) => hydrate(siteBucket, file.served, file.source)),
-  );
-  logger.info('hydrated prior dataset', { restored: hydrated.filter(Boolean).length });
-
   try {
+    await mkdir(DATA_DIR, { recursive: true });
+
+    // Inside the try: hydration reaches S3, and a failure here used to emit neither metric, so a
+    // run that died before it started counted as neither a success nor a failure.
+    const hydrated = await Promise.all(
+      PUBLISHED_FILES.map((file) => hydrate(siteBucket, file.served, file.source)),
+    );
+    logger.info('hydrated prior dataset', { restored: hydrated.filter(Boolean).length });
+
     const { run } = await executeRun({
       dataDir: DATA_DIR,
       trigger: RunTrigger.ScheduledEventBridge,
@@ -146,8 +150,29 @@ export async function handler(_event: unknown, context: Context): Promise<Ingest
       );
     }
 
-    metrics.addMetric('IngestRunSucceeded', MetricUnit.Count, 1);
-    logger.info('ingestion complete', { runId: run.runId, status: run.status, publishedFiles });
+    // A run only succeeded if the gate passed *and* the dataset reached the bucket. `executeRun`
+    // returns normally when the gate fails — it records `partial`, exports nothing, and does not
+    // throw — so emitting success on any non-throwing run made the alarm watching this metric
+    // incapable of firing. A nightly job that silently stopped publishing would have looked green
+    // forever, which is the exact failure the alarm exists to catch.
+    //
+    // On a gate failure only `run-ledger.json` is written, so `publishedFiles` is 1 rather than 4.
+    // Both halves are checked because they fail independently: the gate can pass and an upload
+    // still fail.
+    const complete = run.status === 'succeeded' && publishedFiles === PUBLISHED_FILES.length;
+
+    if (complete) {
+      metrics.addMetric('IngestRunSucceeded', MetricUnit.Count, 1);
+      logger.info('ingestion complete', { runId: run.runId, status: run.status, publishedFiles });
+    } else {
+      metrics.addMetric('IngestRunFailed', MetricUnit.Count, 1);
+      logger.error('ingestion published an incomplete dataset', {
+        runId: run.runId,
+        status: run.status,
+        publishedFiles,
+        expected: PUBLISHED_FILES.length,
+      });
+    }
 
     return {
       runId: run.runId,
@@ -156,6 +181,7 @@ export async function handler(_event: unknown, context: Context): Promise<Ingest
       permits: run.totals.permits,
       businesses: run.totals.businesses,
       publishedFiles,
+      complete,
     };
   } catch (error) {
     // Counted and rethrown rather than swallowed. A scheduled run that fails quietly is

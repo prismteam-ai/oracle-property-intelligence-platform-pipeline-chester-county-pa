@@ -36,13 +36,23 @@ const EXAMPLE_ARGS: Record<string, unknown> = {
     onlyWithOpenPermits: true,
     limit: 20,
   },
+  queryBusinesses: {
+    county: 'chester',
+    sql: 'SELECT business_name, address_street, address_city, registration_date FROM businesses WHERE parcel_identifier IS NOT NULL',
+    limit: 20,
+  },
   getPermitCoverage: { county: 'chester' },
   getOracleDatasetInfo: { county: 'chester' },
 };
 
 export function Tools() {
   const [selected, setSelected] = useState(ALL_TOOLS[0]?.name ?? '');
-  const [args, setArgs] = useState(JSON.stringify(EXAMPLE_ARGS[ALL_TOOLS[0]?.name ?? ''], null, 2));
+  // The `?? {}` matters and is easy to lose: JSON.stringify(undefined) returns undefined, not a
+  // string, which would make this controlled textarea uncontrolled and throw on args.trim() below.
+  // Harmless while the first tool happens to have an example; a reorder of ALL_TOOLS is all it takes.
+  const [args, setArgs] = useState(
+    JSON.stringify(EXAMPLE_ARGS[ALL_TOOLS[0]?.name ?? ''] ?? {}, null, 2),
+  );
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -62,6 +72,12 @@ export function Tools() {
     if (tool === undefined) return;
     setRunning(true);
     setError(null);
+    // Cleared here rather than on each path below. A failed run used to leave the previous run's
+    // timing on screen — "returned in 118 ms" printed above a red error, describing a result that
+    // was no longer there — and a slow one showed the previous tool's output for its whole
+    // duration, with nothing marking it stale.
+    setResult(null);
+    setElapsed(null);
     const started = performance.now();
 
     try {

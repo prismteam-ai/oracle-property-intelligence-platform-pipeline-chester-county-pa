@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint .",
+    "check:cold": "tsx scripts/cold-check.ts && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "dev": "turbo dev",
     "test": "turbo test",
     "typecheck": "turbo typecheck"
@@ -22,6 +23,7 @@
     "jiti": "^2.7.0",
     "oxlint": "^1.79.0",
     "prettier": "^3.9.6",
+    "tsx": "^4.23.12",
     "turbo": "^2.10.11",
     "typescript": "^7.0.2",
     "vitest": "^4.1.11"

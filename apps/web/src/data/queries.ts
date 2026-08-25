@@ -211,7 +211,14 @@ export interface SourceBreakdown {
   latest: string | null;
 }
 
-/** Record counts per upstream source, split by how much each can be trusted. */
+/**
+ * Record counts per upstream source, split by how much each can be trusted.
+ *
+ * Counts rows *touched*, not rows owned, and the two differ for one source. The construction layer
+ * updates parcels rather than inserting, so its 7,102 are also counted under the parcel source —
+ * summing this column would double-count them. The alternative was to leave the source out, which
+ * is what the tab did before and which under-reported the dataset by more.
+ */
 export async function getSourceBreakdown(): Promise<SourceBreakdown[]> {
   const db = await getDb();
 
@@ -223,6 +230,20 @@ export async function getSourceBreakdown(): Promise<SourceBreakdown[]> {
     SELECT source_system, provenance_tier, count(*) AS records,
            min(source_fetched_at) AS earliest, max(source_fetched_at) AS latest
     FROM permits GROUP BY 1, 2
+    UNION ALL
+    SELECT source_system, provenance_tier, count(*) AS records,
+           min(source_fetched_at) AS earliest, max(source_fetched_at) AS latest
+    FROM businesses GROUP BY 1, 2
+    UNION ALL
+    -- The construction layer creates no rows of its own: it sets built_year, roof_age_years and
+    -- roof_age_basis on parcel rows, which carry the parcel source's name. So it can never appear
+    -- in a GROUP BY source_system, and the tab under-reported the dataset by omitting it entirely.
+    -- Selected by what identifies its contribution instead, mirroring how the run ledger already
+    -- attributes these 7,102 rows.
+    SELECT 'chesco_residential_construction' AS source_system, 'authoritative' AS provenance_tier,
+           count(*) AS records,
+           min(source_fetched_at) AS earliest, max(source_fetched_at) AS latest
+    FROM properties WHERE roof_age_basis = 'construction_year_proxy'
     ORDER BY records DESC;
   `);
 }
