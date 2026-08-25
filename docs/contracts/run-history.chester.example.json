@@ -1,0 +1,264 @@
+{
+  "countySlug": "chester",
+  "stateCode": "PA",
+  "fips": "42029",
+  "ipnsName": "oracle-run-history-chester",
+  "linkedFromCoverage": true,
+  "runs": [
+    {
+      "runId": "pilot-2026-08-21",
+      "startedAt": "2026-08-21T12:00:00.000Z",
+      "finishedAt": "2026-08-21T15:30:00.000Z",
+      "windowKind": "pilot",
+      "primaryCounty": {
+        "slug": "chester",
+        "fips": "42029",
+        "stateCode": "PA"
+      },
+      "sources": [
+        {
+          "source": "appraisal",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 7829,
+          "expectedCount": 7851,
+          "newCount": 7829,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "permits",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "municipal SmartGov unrouted; no public parcel search; adapter not authored"
+        },
+        {
+          "source": "sunbiz",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "state != FL"
+        }
+      ],
+      "limitations": [
+        "Pilot municipalities only: West Chester Borough (GIS MUNI 1) + Coatesville City (GIS MUNI 16).",
+        "built_year unavailable upstream \u2014 Chester GIS has no year-built; leave NULL.",
+        "Permits unrouted for published municipalities."
+      ]
+    },
+    {
+      "runId": "malvern-2026-08-21",
+      "startedAt": "2026-08-21T16:00:00.000Z",
+      "finishedAt": "2026-08-21T17:00:00.000Z",
+      "windowKind": "incremental",
+      "primaryCounty": {
+        "slug": "chester",
+        "fips": "42029",
+        "stateCode": "PA"
+      },
+      "sources": [
+        {
+          "source": "appraisal",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 958,
+          "expectedCount": 961,
+          "newCount": 958,
+          "changedCount": 0,
+          "unchangedCount": 7829,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "permits",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "municipal permits unrouted"
+        },
+        {
+          "source": "sunbiz",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "state != FL"
+        }
+      ],
+      "limitations": [
+        "Incremental: Malvern Borough (GIS MUNI 2). County appraisal total after run: 8,787.",
+        "built_year remains NULL."
+      ]
+    },
+    {
+      "runId": "kennett-square-2026-08-21",
+      "startedAt": "2026-08-21T17:30:00.000Z",
+      "finishedAt": "2026-08-21T20:58:00.000Z",
+      "windowKind": "incremental",
+      "primaryCounty": {
+        "slug": "chester",
+        "fips": "42029",
+        "stateCode": "PA"
+      },
+      "sources": [
+        {
+          "source": "appraisal",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 1745,
+          "expectedCount": 1750,
+          "newCount": 1745,
+          "changedCount": 0,
+          "unchangedCount": 8787,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "coordinates",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 10532,
+          "expectedCount": 10532,
+          "newCount": 1745,
+          "changedCount": 0,
+          "unchangedCount": 8787,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "permits",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "municipal permits unrouted"
+        },
+        {
+          "source": "sunbiz",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "state != FL"
+        }
+      ],
+      "limitations": [
+        "Incremental: Kennett Square Borough (GIS MUNI 3). County appraisal total after run: 10,532.",
+        "Query-table and geo-index republished at 10,532 with WGS84 lat/lon.",
+        "built_year remains NULL \u2014 Chester GIS has no year-built.",
+        "Permits still unrouted; no permit Parquet published."
+      ]
+    },
+    {
+      "runId": "fifteen-muni-permits-2026-08-23",
+      "startedAt": "2026-08-23T12:00:00.000Z",
+      "finishedAt": "2026-08-23T16:40:00.000Z",
+      "windowKind": "incremental",
+      "primaryCounty": {
+        "slug": "chester",
+        "fips": "42029",
+        "stateCode": "PA"
+      },
+      "sources": [
+        {
+          "source": "appraisal",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 17357,
+          "expectedCount": 17357,
+          "newCount": 6825,
+          "changedCount": 0,
+          "unchangedCount": 10532,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "coordinates",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 17357,
+          "expectedCount": 17357,
+          "newCount": 6825,
+          "changedCount": 0,
+          "unchangedCount": 10532,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "permits",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 2630,
+          "expectedCount": 2630,
+          "newCount": 2630,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "completed",
+          "skipReason": null
+        },
+        {
+          "source": "sunbiz",
+          "countySlug": "chester",
+          "fips": "42029",
+          "isFallback": false,
+          "ingestedCount": 0,
+          "expectedCount": null,
+          "newCount": 0,
+          "changedCount": 0,
+          "unchangedCount": 0,
+          "status": "skipped",
+          "skipReason": "state != FL"
+        }
+      ],
+      "limitations": [
+        "Incremental: 11 additional municipalities (GIS MUNI 4, 5, 7, 9, 10, 12, 13, 45, 48, 49, 70). County appraisal total after run: 17,357, all geocoded.",
+        "Permit Parquet published: 2,630 rows (153 SmartGov UCC candidates; 1,235 well; 1,036 sewage; 206 Act 247). 0 roofing-classified.",
+        "built_year remains NULL — Chester GIS has no year-built.",
+        "Not full county (15/73). Not countywide UCC. Not usable roof-age coverage."
+      ]
+    }
+  ]
+}

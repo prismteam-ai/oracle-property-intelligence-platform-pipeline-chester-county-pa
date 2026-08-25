@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# AWS CDK
+cdk.out/
+
+# Local env / secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Logs & OS noise
+*.log
+npm-debug.log*
+.DS_Store
+
+# Test artifacts
+coverage/
+
+# Local tooling
+graphify-out/
+.impeccable/
+.run/
+.vite/

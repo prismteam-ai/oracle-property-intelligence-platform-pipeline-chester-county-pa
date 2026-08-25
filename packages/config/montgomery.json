@@ -1,0 +1,90 @@
+{
+  "countySlug": "montgomery",
+  "displayName": "Montgomery County",
+  "stateCode": "PA",
+  "fips": "42091",
+  "role": "roof-age-fallback",
+  "demo": {
+    "center": {
+      "name": "Norristown, PA",
+      "latitude": 40.1215,
+      "longitude": -75.3399
+    },
+    "secondaryCenter": {
+      "name": "Conshohocken, PA",
+      "latitude": 40.0759,
+      "longitude": -75.3016
+    },
+    "radiusMiles": 5,
+    "roofAgeYears": 15,
+    "note": "Roof-age fallback only. YEAR_BUILT is a construction-year proxy, not last reroof. Rows stay on Montgomery IPNS and are never merged into Chester."
+  },
+  "sources": {
+    "sunbiz": {
+      "enabled": false,
+      "coverageStatus": "skipped",
+      "reason": "state != FL"
+    },
+    "appraisal": {
+      "enabled": true,
+      "fieldLimitations": {
+        "built_year": {
+          "available": true,
+          "queryPlaneValue": "PASDA YEAR_BUILT / COMM_YR_BL",
+          "populatedShare": 0.93,
+          "reason": "PASDA parcels expose YEAR_BUILT / COMM_YR_BL as a construction-year roof-age proxy (~93%), not last reroof. Roof-age walk uses Montgomery, not Chester."
+        }
+      }
+    },
+    "permits": {
+      "enabled": true,
+      "publishStatus": "unpublished",
+      "reason": "No Montgomery permit harvest on IPNS yet. Do not demo open roofing permits here."
+    }
+  },
+  "ipns": {
+    "queryTableName": "oracle-query-table-montgomery",
+    "datasetCoverageName": "oracle-dataset-coverage-montgomery",
+    "openDataName": "oracle-open-data-montgomery",
+    "permitTableName": "oracle-permit-table-montgomery",
+    "queryTableIpns": "k51qzi5uqu5didhiyj6zgu691d5bfbz5ard4bvor4t0x7rxca1mtw66gcc7kgu",
+    "queryTableUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5didhiyj6zgu691d5bfbz5ard4bvor4t0x7rxca1mtw66gcc7kgu",
+    "datasetCoverageUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5dm4i5iox2hjuqarmx6b4q8ez2mh0bsgopjjsj8w2fk9bb5uk1s5",
+    "openDataUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5dhaf7n37odyrqiaqa39170nbqc9qh8fjr0weifpif22na06hgcu",
+    "geoIndexUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5diunnmgdou88y7zlba1in0lpk5i7834xnbh2fjq5j9ftqv7dtew",
+    "permitTableUrl": null,
+    "runHistoryUrl": null
+  },
+  "mcp": {
+    "serverName": "elephant",
+    "countyKey": "montgomery",
+    "maps": {
+      "PROPERTY_QUERY_TABLE_MAP": "montgomery → https://ipfs.filebase.io/ipns/k51qzi5uqu5didhiyj6zgu691d5bfbz5ard4bvor4t0x7rxca1mtw66gcc7kgu",
+      "DATASET_COVERAGE_MAP": "montgomery → https://ipfs.filebase.io/ipns/k51qzi5uqu5dm4i5iox2hjuqarmx6b4q8ez2mh0bsgopjjsj8w2fk9bb5uk1s5",
+      "ORACLE_OPEN_DATA_IPNS_MAP": "montgomery → k51qzi5uqu5dhaf7n37odyrqiaqa39170nbqc9qh8fjr0weifpif22na06hgcu",
+      "ORACLE_GEO_INDEX_IPNS": "k51qzi5uqu5diunnmgdou88y7zlba1in0lpk5i7834xnbh2fjq5j9ftqv7dtew",
+      "PERMIT_QUERY_TABLE_MAP": "montgomery → unpublished"
+    },
+    "notes": "Agents pass county: \"montgomery\" for the roof-age walk (construction-year proxy, not last reroof). Do not treat Montgomery rows as Chester. Permits unpublished."
+  },
+  "ingest": {
+    "publishedFolioCount": 26444,
+    "municipalityCovered": 11,
+    "municipalityTotal": 62,
+    "builtYearPopulated": 24587,
+    "publishedMunicipalities": [
+      { "name": "Ambler Borough", "label": "Ambler, PA", "lat": 40.1548, "lng": -75.2216 },
+      { "name": "Bridgeport Borough", "label": "Bridgeport, PA", "lat": 40.1051, "lng": -75.3452 },
+      { "name": "Bryn Athyn Borough", "label": "Bryn Athyn, PA", "lat": 40.134, "lng": -75.0674 },
+      { "name": "Collegeville Borough", "label": "Collegeville, PA", "lat": 40.1857, "lng": -75.4516 },
+      { "name": "Conshohocken Borough", "label": "Conshohocken, PA", "lat": 40.0759, "lng": -75.3016 },
+      { "name": "East Greenville Borough", "label": "East Greenville, PA", "lat": 40.4045, "lng": -75.503 },
+      { "name": "Green Lane Borough", "label": "Green Lane, PA", "lat": 40.3368, "lng": -75.4691 },
+      { "name": "Hatboro Borough", "label": "Hatboro, PA", "lat": 40.1784, "lng": -75.1027 },
+      { "name": "Hatfield Borough", "label": "Hatfield, PA", "lat": 40.2798, "lng": -75.2993 },
+      { "name": "Jenkintown Borough", "label": "Jenkintown, PA", "lat": 40.0959, "lng": -75.1252 },
+      { "name": "Municipality of Norristown", "label": "Norristown, PA", "lat": 40.1215, "lng": -75.3399 }
+    ],
+    "coverageHonesty": "11/62 municipalities, 26,444 folios. built_year on ~93% (PASDA YEAR_BUILT construction-year proxy, not last reroof). Permits unpublished. Owner/sale empty. Roof-age demo only. Never merged into Chester IPNS."
+  }
+}

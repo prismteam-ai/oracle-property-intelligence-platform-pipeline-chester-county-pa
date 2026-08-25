@@ -1,0 +1,135 @@
+{
+  "countySlug": "chester-demo",
+  "displayName": "Chester (demo data)",
+  "geographyDisplayName": "Chester County",
+  "stateCode": "PA",
+  "fips": "42029",
+  "derivedFrom": "chester",
+  "demo": {
+    "center": {
+      "name": "West Chester, PA",
+      "latitude": 39.9607,
+      "longitude": -75.6055
+    },
+    "secondaryCenter": {
+      "name": "Coatesville, PA",
+      "latitude": 39.9832,
+      "longitude": -75.8238
+    },
+    "radiusMiles": 5,
+    "roofAgeYears": 15,
+    "longOpenYears": 5,
+    "tenureYears": 10,
+    "note": "A 5-mile radius around West Chester does not include Coatesville (~12 miles west). Roof ages and built_year fills are synthetic demo signals, not county GIS facts."
+  },
+  "detection": {
+    "properties": "built_year_source = 'synthetic_demo'",
+    "permits": "source_system = 'chester_synthetic_demo'"
+  },
+  "labeling": {
+    "uiBadge": "Synthetic demo signal — clearly labeled for evaluation.",
+    "datasetKeyRule": "Always use the chester-demo dataset key. Never serve these tables under the unsuffixed chester key or labels.",
+    "roofAgeDisclaimer": "Roof ages and built_year values marked synthetic_demo are demo signals, not real Chester County roof ages.",
+    "coverageDisclaimer": "Coverage remains 42 of 73 municipalities; this dataset does not claim full-county coverage."
+  },
+  "sources": {
+    "sunbiz": {
+      "enabled": false,
+      "coverageStatus": "skipped",
+      "reason": "state != FL"
+    },
+    "bbb": {
+      "enabled": true,
+      "publishStatus": "synthetic-demo",
+      "reason": "Contractor / BBB scores exist only on synthetic demo roofing permits via the published roster."
+    },
+    "appraisal": {
+      "enabled": true,
+      "fieldLimitations": {
+        "built_year": {
+          "available": true,
+          "queryPlaneValue": "synthetic_demo",
+          "reason": "built_year fills are synthetic demo signals (built_year_source = synthetic_demo), not Chester County GIS facts."
+        },
+        "last_sale_date": {
+          "available": false,
+          "queryPlaneValue": null,
+          "reason": "Owner, mailing, and deed/sale are out of scope for this demo dataset. Do not invent tenure."
+        },
+        "owner_name": {
+          "available": false,
+          "queryPlaneValue": null,
+          "reason": "Owner / mailing synthesis is out of scope. Out-of-area owner is not scored on this table."
+        }
+      }
+    },
+    "permits": {
+      "enabled": true,
+      "publishStatus": "published",
+      "reason": "Published Chester demo permit Parquet: 3,130 rows (2,630 real unchanged + 500 synthetic roofing). Synthetic rows use source_system = chester_synthetic_demo and id prefix SYNTHETIC-CHESTER-.",
+      "rowCount": 3130,
+      "distinctCount": 3130,
+      "realCount": 2630,
+      "syntheticCount": 500,
+      "realSourceSystem": "chester_permits",
+      "syntheticSourceSystem": "chester_synthetic_demo",
+      "syntheticIdPrefix": "SYNTHETIC-CHESTER-",
+      "classes": {
+        "smartGovUcc": 153,
+        "countyGisWell": 1235,
+        "countyGisSewage": 1036,
+        "countyGisAct247": 206
+      },
+      "roofingClassifiedReal": 0,
+      "roofingClassifiedSynthetic": 500
+    }
+  },
+  "ipns": {
+    "queryTableName": "oracle-query-table-chester-demo",
+    "permitTableName": "oracle-permit-table-chester-demo",
+    "queryTableIpns": "k51qzi5uqu5djgydoov4gtuofttbqwjagugij9chb23lti2szwwpbt1j1fn50i",
+    "permitTableIpns": "k51qzi5uqu5dj2pohi39envctu4zrlhnrtp9xjse7kpovlkcouasfsl9ikne2i",
+    "queryTableUrl": "https://ipfs.filebase.io/ipfs/QmY6FuumFtHJQoMCnBPDTSthQtCbt4d3EuiVZ6ZNnDy448",
+    "permitTableUrl": "https://ipfs.filebase.io/ipfs/QmPHfCkeedrsmEEaNLPtDEPPTw2kxprojXjJTybSrr4RoY",
+    "contractorRosterUrl": "https://ipfs.filebase.io/ipfs/QmQCY8fnQgAwwtdofHe9TKgesLfpqMWuRpVQumZ2ru6NMC",
+    "ragCorpusUrl": "https://ipfs.filebase.io/ipfs/QmY9SdpRj2pHxSMJNCTRzWfbMPe37hikpevT8qHeEnQ7Yp",
+    "datasetCoverageUrl": null,
+    "runHistoryUrl": null,
+    "openDataUrl": null,
+    "geoIndexUrl": null
+  },
+  "mcp": {
+    "serverName": "elephant",
+    "countyKey": "chester-demo",
+    "maps": {
+      "PROPERTY_QUERY_TABLE_MAP": "chester-demo → https://ipfs.filebase.io/ipfs/QmY6FuumFtHJQoMCnBPDTSthQtCbt4d3EuiVZ6ZNnDy448",
+      "PERMIT_QUERY_TABLE_MAP": "chester-demo → https://ipfs.filebase.io/ipfs/QmPHfCkeedrsmEEaNLPtDEPPTw2kxprojXjJTybSrr4RoY"
+    },
+    "notes": "Always use county: \"chester-demo\". Never serve these tables under the unsuffixed chester key. Demo publishes no DATASET_COVERAGE_MAP or ORACLE_OPEN_DATA_IPNS_MAP entries. Roof ages and contractor/BBB are labeled synthetic_demo."
+  },
+  "ingest": {
+    "publishedFolioCount": 87274,
+    "geocodedFolioCount": 84086,
+    "syntheticBuiltYearCount": 87274,
+    "municipalityCovered": 42,
+    "municipalityTotal": 73,
+    "publishedMunicipalities": [
+      { "name": "West Chester Borough", "gisMuni": 1, "label": "West Chester, PA", "lat": 39.9607, "lng": -75.6055 },
+      { "name": "Coatesville City", "gisMuni": 16, "label": "Coatesville, PA", "lat": 39.9832, "lng": -75.8238 },
+      { "name": "Malvern Borough", "gisMuni": 2, "label": "Malvern, PA", "lat": 40.0362, "lng": -75.5138 },
+      { "name": "Kennett Square Borough", "gisMuni": 3, "label": "Kennett Square, PA", "lat": 39.8468, "lng": -75.7116 },
+      { "name": "Avondale Borough", "gisMuni": 4, "label": "Avondale, PA", "lat": 39.8234, "lng": -75.7833 },
+      { "name": "West Grove Borough", "gisMuni": 5, "label": "West Grove, PA", "lat": 39.8218, "lng": -75.8274 },
+      { "name": "Atglen Borough", "gisMuni": 7, "label": "Atglen, PA", "lat": 39.9495, "lng": -75.9738 },
+      { "name": "South Coatesville Borough", "gisMuni": 9, "label": "South Coatesville, PA", "lat": 39.9154, "lng": -75.8199 },
+      { "name": "Modena Borough", "gisMuni": 10, "label": "Modena, PA", "lat": 39.9618, "lng": -75.8016 },
+      { "name": "Honey Brook Borough", "gisMuni": 12, "label": "Honey Brook, PA", "lat": 40.0943, "lng": -75.9113 },
+      { "name": "Elverson Borough", "gisMuni": 13, "label": "Elverson, PA", "lat": 40.1568, "lng": -75.8327 },
+      { "name": "Highland Township", "gisMuni": 45, "label": "Highland Township, PA", "lat": 39.933, "lng": -75.921 },
+      { "name": "West Marlborough Township", "gisMuni": 48, "label": "West Marlborough, PA", "lat": 39.887, "lng": -75.821 },
+      { "name": "Newlin Township", "gisMuni": 49, "label": "Newlin, PA", "lat": 39.926, "lng": -75.74 },
+      { "name": "Elk Township", "gisMuni": 70, "label": "Elk Township, PA", "lat": 39.725, "lng": -75.87 }
+    ],
+    "coverageHonesty": "42/73 municipalities (same geography as real Chester). built_year fills are synthetic_demo. Permits: 3,130 (2,630 real + 500 synthetic roofing with contractor names). Owner/sale out of scope. Not full-county; not real GIS roof ages."
+  }
+}

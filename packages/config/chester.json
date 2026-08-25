@@ -1,0 +1,135 @@
+{
+  "countySlug": "chester",
+  "displayName": "Chester County",
+  "stateCode": "PA",
+  "fips": "42029",
+  "demo": {
+    "center": {
+      "name": "West Chester, PA",
+      "latitude": 39.9607,
+      "longitude": -75.6055
+    },
+    "secondaryCenter": {
+      "name": "Coatesville, PA",
+      "latitude": 39.9832,
+      "longitude": -75.8238
+    },
+    "radiusMiles": 5,
+    "roofAgeYears": 15,
+    "longOpenYears": 5,
+    "tenureYears": 10,
+    "note": "A 5-mile radius around West Chester does not include Coatesville (~12 miles west)."
+  },
+  "fallbackCountySlugs": ["montgomery", "delaware", "bucks"],
+  "fallbackOrder": [
+    { "slug": "montgomery", "displayName": "Montgomery County", "stateCode": "PA", "fips": "42091" },
+    { "slug": "delaware", "displayName": "Delaware County", "stateCode": "PA", "fips": "42045" },
+    { "slug": "bucks", "displayName": "Bucks County", "stateCode": "PA", "fips": "42017" }
+  ],
+  "sources": {
+    "sunbiz": {
+      "enabled": false,
+      "coverageStatus": "skipped",
+      "reason": "state != FL"
+    },
+    "bbb": { "enabled": true },
+    "overturePlaces": { "enabled": true },
+    "appraisal": {
+      "enabled": true,
+      "fieldLimitations": {
+        "built_year": {
+          "available": false,
+          "queryPlaneValue": null,
+          "reason": "Chester County upstream appraisal/GIS does not publish a usable year-built / construction-year field. Keep built_year NULL; do not invent a value."
+        },
+        "last_sale_date": {
+          "available": false,
+          "queryPlaneValue": null,
+          "reason": "Owner, mailing, and deed/sale are omitted on purpose on the published Chester query table (0/154497). Do not invent tenure. Cast before any date compare if a later publish fills the column."
+        },
+        "owner_name": {
+          "available": false,
+          "queryPlaneValue": null,
+          "reason": "Owner, mailing, and deed/sale are omitted on purpose on the published Chester query table (0/154497). Out-of-area owner is not scored on this table."
+        }
+      }
+    },
+    "permits": {
+      "enabled": true,
+      "publishStatus": "published",
+      "reason": "Published Chester permit Parquet: 2,630 rows. 153 West Chester SmartGov UCC candidates; 1,235 county GIS well; 1,036 county GIS sewage; 206 Act 247 planning. Municipal UCC is West Chester only — not all 58 published appraisal munis. County GIS records are health/planning, not roofing UCC. Zero rows classified as roof/roofing/reroof.",
+      "rowCount": 2630,
+      "distinctCount": 2630,
+      "sourceSystem": "chester_permits",
+      "classes": {
+        "smartGovUcc": 153,
+        "countyGisWell": 1235,
+        "countyGisSewage": 1036,
+        "countyGisAct247": 206
+      },
+      "roofingClassifiedCount": 0
+    }
+  },
+  "ipns": {
+    "queryTableName": "oracle-query-table-chester",
+    "datasetCoverageName": "oracle-dataset-coverage-chester",
+    "runHistoryName": "oracle-run-history-chester",
+    "openDataName": "oracle-open-data-chester",
+    "permitTableName": "oracle-permit-table-chester",
+    "queryTableIpns": "k51qzi5uqu5dj0c05c9wfurmcc8k2u9ab2g5huvu99uzc8j9knko565skvphk1",
+    "permitTableIpns": "k51qzi5uqu5dk9d24upaa9nn9c8mpxi564nyeayc9u3fd5x199hj9qqhxf7pxy",
+    "queryTableUrl": "https://ipfs.filebase.io/ipfs/QmZcSkDKh3rYMdR4vEzguHf3TKemNQCwyJeZGC7cZPqbtv",
+    "datasetCoverageUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5di450jpo3vm2zmr0mz0klsws7yak2fvkrgs6csyu9hra0dv41pa",
+    "runHistoryUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5dhavub18szdce2527khmvh5zs5vxa5qqhbwbq32dii2zbmiru7u",
+    "openDataUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5dkufqw7vyai70ir7cj5fi1lrr8tmim2411p8hajjumot9qwnb98",
+    "permitTableUrl": "https://ipfs.filebase.io/ipfs/QmTqH6JYjQEMbGPCxrR4YiVE9cK1Ewa7jZHH8yoGnJT8Xu",
+    "geoIndexUrl": "https://ipfs.filebase.io/ipns/k51qzi5uqu5dieb81sxl1wzmkv87rd86xyc25c4ndrm3kt31f5ylu4u2893ju5"
+  },
+  "mcp": {
+    "serverName": "elephant",
+    "countyKey": "chester",
+    "maps": {
+      "PROPERTY_QUERY_TABLE_MAP": "chester → https://ipfs.filebase.io/ipfs/QmZcSkDKh3rYMdR4vEzguHf3TKemNQCwyJeZGC7cZPqbtv",
+      "DATASET_COVERAGE_MAP": "chester → https://ipfs.filebase.io/ipns/k51qzi5uqu5di450jpo3vm2zmr0mz0klsws7yak2fvkrgs6csyu9hra0dv41pa?v=Qmf6WqnKJqeGWxGTXvPjzjpYWDdiLmCHcFCGjQ4EU59gLJ",
+      "PERMIT_QUERY_TABLE_MAP": "chester → https://ipfs.filebase.io/ipfs/QmTqH6JYjQEMbGPCxrR4YiVE9cK1Ewa7jZHH8yoGnJT8Xu",
+      "ORACLE_OPEN_DATA_IPNS_MAP": "chester → k51qzi5uqu5dkufqw7vyai70ir7cj5fi1lrr8tmim2411p8hajjumot9qwnb98",
+      "ORACLE_GEO_INDEX_IPNS": "k51qzi5uqu5dieb81sxl1wzmkv87rd86xyc25c4ndrm3kt31f5ylu4u2893ju5"
+    },
+    "notes": "Do not commit secrets. Agents query MCP only — never Neon. Use the standard @elephant-xyz/mcp package with these application maps. Permit Parquet is published; 153 West Chester SmartGov UCC + county GIS health/planning; 0 rows are roofing-classified. Do not treat 2,630 as roofing UCC or as UCC for all 58 published munis. Roof age: county montgomery (YEAR_BUILT), not Chester built_year."
+  },
+  "ingest": {
+    "pipelineCheckout": "sibling elephant-pipeline (not this assignment repo)",
+    "region": "us-east-2",
+    "windowKind": "pilot",
+    "pilotMunicipalities": [
+      { "name": "West Chester Borough", "gisMuni": 1, "parcelCount": 4096 },
+      { "name": "Coatesville City", "gisMuni": 16, "parcelCount": 3755 }
+    ],
+    "publishedMunicipalities": [
+      { "name": "West Chester Borough", "gisMuni": 1, "label": "West Chester, PA", "lat": 39.9607, "lng": -75.6055 },
+      { "name": "Coatesville City", "gisMuni": 16, "label": "Coatesville, PA", "lat": 39.9832, "lng": -75.8238 },
+      { "name": "Malvern Borough", "gisMuni": 2, "label": "Malvern, PA", "lat": 40.0362, "lng": -75.5138 },
+      { "name": "Kennett Square Borough", "gisMuni": 3, "label": "Kennett Square, PA", "lat": 39.8468, "lng": -75.7116 },
+      { "name": "Avondale Borough", "gisMuni": 4, "label": "Avondale, PA", "lat": 39.8234, "lng": -75.7833 },
+      { "name": "West Grove Borough", "gisMuni": 5, "label": "West Grove, PA", "lat": 39.8218, "lng": -75.8274 },
+      { "name": "Atglen Borough", "gisMuni": 7, "label": "Atglen, PA", "lat": 39.9495, "lng": -75.9738 },
+      { "name": "South Coatesville Borough", "gisMuni": 9, "label": "South Coatesville, PA", "lat": 39.9154, "lng": -75.8199 },
+      { "name": "Modena Borough", "gisMuni": 10, "label": "Modena, PA", "lat": 39.9618, "lng": -75.8016 },
+      { "name": "Honey Brook Borough", "gisMuni": 12, "label": "Honey Brook, PA", "lat": 40.0943, "lng": -75.9113 },
+      { "name": "Elverson Borough", "gisMuni": 13, "label": "Elverson, PA", "lat": 40.1568, "lng": -75.8327 },
+      { "name": "Highland Township", "gisMuni": 45, "label": "Highland Township, PA", "lat": 39.933, "lng": -75.921 },
+      { "name": "West Marlborough Township", "gisMuni": 48, "label": "West Marlborough, PA", "lat": 39.887, "lng": -75.821 },
+      { "name": "Newlin Township", "gisMuni": 49, "label": "Newlin, PA", "lat": 39.926, "lng": -75.74 },
+      { "name": "Elk Township", "gisMuni": 70, "label": "Elk Township, PA", "lat": 39.725, "lng": -75.87 }
+    ],
+    "pilotParcelCount": 7851,
+    "publishedFolioCount": 154497,
+    "geocodedFolioCount": 154040,
+    "municipalityCovered": 58,
+    "municipalityTotal": 73,
+    "minIngestWindows": 2,
+    "neonRole": "ephemeral ingest/reconcile only",
+    "skipSunbiz": true,
+    "coverageHonesty": "58/73 municipalities published (154,497 folios; 154,040 geocoded). Not full county. built_year NULL. Owner, mailing, and sale omitted on purpose on the query table. Permits published: 2,630 rows (153 West Chester SmartGov UCC; 1,235 well; 1,036 sewage; 206 Act 247). 0 roofing-classified. Not countywide UCC. Coatesville SmartGov is catalogued, not harvested. Not usable roof-age coverage — use Montgomery (county: montgomery) for YEAR_BUILT."
+  }
+}
